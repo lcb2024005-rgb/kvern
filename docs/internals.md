@@ -67,4 +67,4 @@ Tokens are not characters: an emoji may span several. `TextStream` holds back in
 - Only the Qwen2 and Qwen2.5 architecture is supported.
 - Kvern has only been run on a CPU. The CUDA path exists but is untested on real hardware.
 - One process uses one device. There is no quantization or speculative decoding in the engine itself. The [experiments](experiments.md) cover both.
-- Text in a chat message that looks like a control token, such as `<|im_end|>`, is treated as one. Do not rely on the system prompt as a security boundary.
+- Chat messages reject the tokenizer's reserved markers before applying the template. Raw generation remains available. An ordinary prompt can still influence the model's behavior.

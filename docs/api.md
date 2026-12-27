@@ -6,6 +6,8 @@
 
 The server listens on `http://127.0.0.1:8000`. Open that address for a small chat page, or `/docs` for a description generated from the code. The model loads in the background, and `/ready` answers 200 when it is done.
 
+Chat messages containing reserved tokenizer tokens return HTTP 400 before generation. For intentionally preformatted model input, use `/v1/generate` with `chat_template` set to `false`. The raw path lets the tokenizer interpret its special tokens.
+
 | Method and path | Purpose |
 |---|---|
 | `POST /v1/chat/completions` | Chat, compatible with OpenAI clients |

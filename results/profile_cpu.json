@@ -1,0 +1,119 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 2,
+  "torch": "2.16.0+cpu",
+  "repeats": 1,
+  "gpu_memory": null,
+  "requests": 2,
+  "prompt_tokens": 128,
+  "new_tokens": 12,
+  "stages": [
+    {
+      "stage": "prefill",
+      "seconds": 2.9169043000001693,
+      "model_calls": 1,
+      "operations": [
+        {
+          "name": "aten::mm",
+          "share": 0.8521151268087531,
+          "count": 97
+        },
+        {
+          "name": "aten::addmm",
+          "share": 0.06337377218077683,
+          "count": 72
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu",
+          "share": 0.025211177998064733,
+          "count": 24
+        },
+        {
+          "name": "aten::silu",
+          "share": 0.018270482280390785,
+          "count": 24
+        },
+        {
+          "name": "aten::mul",
+          "share": 0.013488771936621648,
+          "count": 367
+        },
+        {
+          "name": "aten::add",
+          "share": 0.0038573248584996417,
+          "count": 170
+        },
+        {
+          "name": "aten::copy_",
+          "share": 0.001853130284460151,
+          "count": 276
+        },
+        {
+          "name": "aten::where",
+          "share": 0.001699218378530151,
+          "count": 48
+        },
+        {
+          "name": "aten::scaled_dot_product_attention",
+          "share": 0.00014301362113336262,
+          "count": 24
+        }
+      ]
+    },
+    {
+      "stage": "decode",
+      "seconds": 2.052147000002151,
+      "model_calls": 11,
+      "operations": [
+        {
+          "name": "aten::mm",
+          "share": 0.7178530422922382,
+          "count": 1067
+        },
+        {
+          "name": "aten::addmm",
+          "share": 0.04451848190299715,
+          "count": 792
+        },
+        {
+          "name": "aten::mul",
+          "share": 0.017304539583779824,
+          "count": 4037
+        },
+        {
+          "name": "aten::argmax",
+          "share": 0.010954361802338183,
+          "count": 22
+        },
+        {
+          "name": "aten::_scaled_dot_product_flash_attention_for_cpu",
+          "share": 0.010838576109506594,
+          "count": 264
+        },
+        {
+          "name": "aten::matmul",
+          "share": 0.01001113068297628,
+          "count": 1067
+        },
+        {
+          "name": "aten::masked_fill_",
+          "share": 0.009683007651335663,
+          "count": 539
+        },
+        {
+          "name": "aten::index_select",
+          "share": 0.009189842330942924,
+          "count": 539
+        },
+        {
+          "name": "aten::scaled_dot_product_attention",
+          "share": 0.0022046685663142285,
+          "count": 264
+        }
+      ]
+    }
+  ]
+}

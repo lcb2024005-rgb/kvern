@@ -1,3 +1,5 @@
+from kvern.exceptions import InvalidRequestError
+
 REPLACEMENT = "\ufffd"
 
 
@@ -9,6 +11,14 @@ class Tokenizer:
         return self.hf.encode(text, add_special_tokens=False)
 
     def encode_chat(self, messages: list[dict]) -> list[int]:
+        # Validate message content before the template supplies its own turn delimiters.
+        reserved = getattr(self.hf, "all_special_tokens", ())
+        for message in messages:
+            if any(token and token in message["content"] for token in reserved):
+                raise InvalidRequestError(
+                    "Chat content contains a reserved tokenizer token. "
+                    "Use raw generation with chat_template=false for literal input."
+                )
         text = self.hf.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
         return self.encode(text)
 

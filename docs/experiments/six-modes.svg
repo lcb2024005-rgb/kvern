@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" viewBox="0 0 870 391">
+<title id="title">Output throughput by generation mode</title>
+<desc id="desc">Tokens per second on CPU  /  two requests with 32 prompt tokens and 32 generated tokens each Uncached 2.89, KV-cached 12.63, Static batching 14.74, Continuous batching 14.91, Optimized Kvern (hot prefix) 15.01, Hugging Face (cached) 14.51</desc>
+<rect width="870" height="391" rx="14" fill="#f2f6f8"/>
+<g font-family="Segoe UI,Arial,sans-serif" fill="#152d46">
+<text x="26" y="38" font-size="23" font-weight="bold">Output throughput by generation mode</text>
+<text x="26" y="66" font-size="16" fill="#43596d">Tokens per second on CPU  /  two requests with 32 prompt tokens and 32 generated tokens each</text>
+<text x="26" y="110" font-size="16">Uncached</text>
+<rect x="281" y="92" width="435" height="22" fill="#dce5eb" rx="3"/>
+<rect x="281" y="92" width="83.74" height="22" fill="#2c5c90" rx="3"/>
+<text x="827" y="110" text-anchor="end" font-size="17" font-weight="bold">2.89</text>
+<text x="26" y="153" font-size="16">KV-cached</text>
+<rect x="281" y="135" width="435" height="22" fill="#dce5eb" rx="3"/>
+<rect x="281" y="135" width="366.01" height="22" fill="#2c5c90" rx="3"/>
+<text x="827" y="153" text-anchor="end" font-size="17" font-weight="bold">12.63</text>
+<text x="26" y="196" font-size="16">Static batching</text>
+<rect x="281" y="178" width="435" height="22" fill="#dce5eb" rx="3"/>
+<rect x="281" y="178" width="427.23" height="22" fill="#2c5c90" rx="3"/>
+<text x="827" y="196" text-anchor="end" font-size="17" font-weight="bold">14.74</text>
+<text x="26" y="239" font-size="16">Continuous batching</text>
+<rect x="281" y="221" width="435" height="22" fill="#dce5eb" rx="3"/>
+<rect x="281" y="221" width="432.17" height="22" fill="#2c5c90" rx="3"/>
+<text x="827" y="239" text-anchor="end" font-size="17" font-weight="bold">14.91</text>
+<text x="26" y="282" font-size="16">Optimized Kvern (hot prefix)</text>
+<rect x="281" y="264" width="435" height="22" fill="#dce5eb" rx="3"/>
+<rect x="281" y="264" width="435.00" height="22" fill="#007365" rx="3"/>
+<text x="827" y="282" text-anchor="end" font-size="17" font-weight="bold">15.01</text>
+<text x="26" y="325" font-size="16">Hugging Face (cached)</text>
+<rect x="281" y="307" width="435" height="22" fill="#dce5eb" rx="3"/>
+<rect x="281" y="307" width="420.66" height="22" fill="#2c5c90" rx="3"/>
+<text x="827" y="325" text-anchor="end" font-size="17" font-weight="bold">14.51</text>
+</g>
+</svg>

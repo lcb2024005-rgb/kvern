@@ -1,0 +1,125 @@
+{
+  "model": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "device": "cpu",
+  "compute_dtype": "torch.float32",
+  "scope": "Decoder linear weights only, restored per call before FP32 multiplication",
+  "torch": "2.16.0+cpu",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 1,
+  "repeats": 2,
+  "prompt_tokens": 16,
+  "prompt_ids": [
+    785,
+    14796,
+    6519,
+    279,
+    2544,
+    11,
+    323,
+    279,
+    2544,
+    6519,
+    23925,
+    1119,
+    19828,
+    369,
+    279,
+    14126
+  ],
+  "new_tokens": 4,
+  "rows": [
+    {
+      "dtype": "torch.float32",
+      "device": "cpu",
+      "parameter_bytes": 1976131072,
+      "kv_cache_bytes": 786432,
+      "gpu_memory": null,
+      "ttft_ms": 422.46289999820874,
+      "decode_ms_per_token": 146.33961666671289,
+      "output_tokens_per_s": 4.64231082163755,
+      "seconds": [
+        0.8743145999978879,
+        0.8489650999981677
+      ],
+      "code_bytes": 0,
+      "scale_bytes": 0,
+      "other_buffer_bytes": 8388608,
+      "model_bytes": 1984519680,
+      "packed_projections": 0,
+      "weight_format": "FP32",
+      "model_bytes_over_fp32": 1.0,
+      "first_logit_max_abs_error": 0.0,
+      "first_logit_relative_l2_error": 0.0,
+      "token_ids": [
+        13,
+        576,
+        2544,
+        572
+      ],
+      "matching_prefix": 4,
+      "matching_positions": 4
+    },
+    {
+      "dtype": "torch.float32",
+      "device": "cpu",
+      "parameter_bytes": 544824832,
+      "kv_cache_bytes": 786432,
+      "gpu_memory": null,
+      "ttft_ms": 765.4109499962942,
+      "decode_ms_per_token": 582.5218333338853,
+      "output_tokens_per_s": 1.5916425080206587,
+      "seconds": [
+        2.3810656999994535,
+        2.6451885999995284
+      ],
+      "code_bytes": 357826560,
+      "scale_bytes": 1216512,
+      "other_buffer_bytes": 8388608,
+      "model_bytes": 912256512,
+      "packed_projections": 168,
+      "weight_format": "INT8",
+      "model_bytes_over_fp32": 0.4596863015236009,
+      "first_logit_max_abs_error": 2.127236843109131,
+      "first_logit_relative_l2_error": 0.06914869974549352,
+      "token_ids": [
+        13,
+        576,
+        2544,
+        572
+      ],
+      "matching_prefix": 4,
+      "matching_positions": 4
+    },
+    {
+      "dtype": "torch.float32",
+      "device": "cpu",
+      "parameter_bytes": 544824832,
+      "kv_cache_bytes": 786432,
+      "gpu_memory": null,
+      "ttft_ms": 1220.5436000003829,
+      "decode_ms_per_token": 931.3645833329549,
+      "output_tokens_per_s": 0.9963346343303522,
+      "seconds": [
+        4.085419100003492,
+        3.9440116999976453
+      ],
+      "code_bytes": 178913280,
+      "scale_bytes": 1216512,
+      "other_buffer_bytes": 8388608,
+      "model_bytes": 733343232,
+      "packed_projections": 168,
+      "weight_format": "INT4",
+      "model_bytes_over_fp32": 0.3695318516569208,
+      "first_logit_max_abs_error": 8.113824844360352,
+      "first_logit_relative_l2_error": 0.484453017325283,
+      "token_ids": [
+        13,
+        220,
+        2585,
+        1657
+      ],
+      "matching_prefix": 1,
+      "matching_positions": 1
+    }
+  ]
+}

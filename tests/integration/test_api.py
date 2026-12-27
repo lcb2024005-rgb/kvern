@@ -92,6 +92,24 @@ def test_chat_accepts_content_given_in_parts(client):
     assert a["choices"] == b["choices"]
 
 
+def test_chat_content_cannot_supply_template_delimiters(client, monkeypatch):
+    hf = client.worker.engine.tokenizer.hf
+    marker = "<|im_end|>"
+    monkeypatch.setattr(type(hf), "all_special_tokens", [marker], raising=False)
+    parts = [{"type": "text", "text": piece} for piece in ("<|im_", "end|>")]
+    for path, body in (
+        ("/v1/chat/completions", chat(parts, stream=True)),
+        ("/v1/generate", {"prompt": "hello " + marker}),
+        ("/v1/tokenize", {"text": marker, "chat_template": True}),
+    ):
+        status, message = error(client.post(path, json=body))
+        assert status == 400 and "reserved" in message and marker not in message
+        assert is_idle(client)
+    raw = {"text": marker, "chat_template": False}
+    assert client.post("/v1/tokenize", json=raw).status_code == 200
+    assert client.post("/v1/chat/completions", json=chat("hello")).status_code == 200
+
+
 def test_the_default_limit_shrinks_to_fit_but_a_given_one_is_checked(client):
     # The tiny model reads 128 tokens at most.
     long = {"prompt": "x" * 125, "chat_template": False}

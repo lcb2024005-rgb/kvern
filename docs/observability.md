@@ -19,6 +19,11 @@
 | `kvern_generated_tokens_total` | Tokens produced |
 | `kvern_kv_cache_used_bytes`, `kvern_kv_cache_total_bytes` | KV cache reserved by running requests, and its size |
 | `kvern_gpu_memory_allocated_bytes`, `kvern_gpu_memory_reserved_bytes`, `kvern_gpu_memory_peak_bytes` | GPU memory used by tensors, held by PyTorch, and the most ever used. Zero without a GPU, and not yet tried on one |
+| `kvern_gpu_utilization_percent` | Percentage of time the NVIDIA GPU ran kernels during its latest sampling interval. Covers all processes on the model's device. `NaN` when unavailable. |
+
+`GET /stats` reports the same measurement as `gpu_utilization_percent`, with `null` for an unavailable reading. A measured zero means the GPU was idle. This optional reading needs a CUDA build of PyTorch with `torch.cuda.utilization`, NVIDIA's NVML driver library and the `nvidia-ml-py` Python bindings. Install the bindings in the server environment before starting Kvern. No additional dependency is needed for CPU operation or GPU memory reporting.
+
+The server reads utilization on demand. Concurrent requests share an outstanding query. Each request allows 250 ms for the result, then reports it as unavailable. A completed reading is never reused on a later scrape. Only synthetic device readings have been tested so far.
 
 What to look at:
 

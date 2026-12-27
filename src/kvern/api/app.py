@@ -23,6 +23,7 @@ from kvern.api.worker import EngineWorker, Job, NotReadyError
 from kvern.config import EngineConfig
 from kvern.engine import InferenceEngine
 from kvern.exceptions import InvalidRequestError, QueueFullError
+from kvern.runtime.memory import GPUUtilization
 
 logger = logging.getLogger(__name__)
 
@@ -234,14 +235,26 @@ def create_app(
         """Say whether requests are accepted. Load balancers should wait for it."""
         return JSONResponse({"status": worker.state}, 200 if worker.state == "ready" else 503)
 
+    gpu = GPUUtilization()
+
+    async def utilization() -> int | None:
+        if worker.state != "ready":
+            return None
+        return await gpu.read(worker.engine.model.device)
+
     @app.get("/stats")
     async def stats() -> dict:
         """Show what the server is doing right now."""
-        return {"model": model_name, "uptime_s": time.time() - started_at, **worker.stats()}
+        return {
+            "model": model_name,
+            "uptime_s": time.time() - started_at,
+            "gpu_utilization_percent": await utilization(),
+            **worker.stats(),
+        }
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics() -> Response:
-        return Response(worker.metrics.render(), media_type=CONTENT_TYPE_LATEST)
+        return Response(worker.metrics.render(await utilization()), media_type=CONTENT_TYPE_LATEST)
 
     @app.get("/", include_in_schema=False)
     async def page() -> HTMLResponse:

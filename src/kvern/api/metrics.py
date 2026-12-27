@@ -44,6 +44,11 @@ class Metrics:
         self.generated_tokens = Counter(
             "kvern_generated_tokens", "Tokens produced", registry=registry
         )
+        self.gpu_utilization = Gauge(
+            "kvern_gpu_utilization_percent",
+            "Percent of device time executing GPU kernels, NaN if unavailable",
+            registry=registry,
+        )
 
         def histogram(name: str, description: str, buckets: tuple) -> Histogram:
             return Histogram(name, description, buckets=buckets, registry=registry)
@@ -134,5 +139,6 @@ class Metrics:
             fields["error"] = f"{type(job.error).__name__}: {job.error}"
         logger.info("request ended", extra={"fields": fields})
 
-    def render(self) -> bytes:
+    def render(self, utilization: int | None = None) -> bytes:
+        self.gpu_utilization.set(float("nan") if utilization is None else utilization)
         return generate_latest(self.registry)

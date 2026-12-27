@@ -10,8 +10,8 @@ This page compares Kvern with the original MiniInfer blueprint and with decision
 |---|---|---|
 | Name MiniInfer | Kvern, in a private repository | Requested |
 | Start with the Hugging Face model, replace it later | Own Qwen2 forward pass only. Hugging Face is the reference in tests | "Core Qwen matching" was requested |
-| About 90 files in fixed folders | Fewer files with the same responsibilities, for example `api/app.py` for routes and `cache/kv_cache.py` for cache and block table. `deploy/` replaces `monitoring/` and `deployment/` | The blueprint calls its layout proposed |
-| Separate lesson folders | One [guide](experiments.md), `src/kvern/experiments/` and tests | Agreed when the lessons were handed over |
+| Proposed folder layout | Routes live in `api/app.py`, the block table in `cache/kv_cache.py` and the deployment files in `deploy/` | The exact layout was a proposal |
+| Lesson folders and guide | [Guide](experiments.md), [lesson pages](experiments/), examples and tests in experiments subfolders | Both the guide and the folders were requested |
 | `max_batch_tokens` | `max_prefill_tokens` for each step, plus blocks reserved for the longest possible output | Limits prompt work and memory separately |
 | Bounded buffers and backpressure | Unread text is limited by `max_new_tokens`. A slow reader never slows the batch, and is dropped after `send_timeout_s` | One client must not hold up the others |
 | Metrics on port 9091 | `/metrics` on the server's own port | One port is enough |
@@ -36,7 +36,7 @@ This page compares Kvern with the original MiniInfer blueprint and with decision
 | 1.0 | Correctness tests, benchmarks, architecture and API documentation | Done | `tests/`, `benchmarks/`, `docs/` | This page |
 | 1.0 | Docker | Done | `Dockerfile`, `compose.yaml` | Built and run at `da83d63`. **Not rebuilt since** |
 | 1.0 | Performance comparisons | Partial | See [experiments](#experiments) | No GPU, no vLLM |
-| 1.0 | Demonstration video | Missing | | |
+| 1.0 | Demonstration video | Done | [Local CPU replay](demo.mp4) | Two live HTTP streams, repeated prefix and cancellation on `da83d63`, presented in 40 seconds |
 
 ## API (section 12)
 
@@ -64,8 +64,8 @@ All ten planned endpoints exist and are tested in `test_api.py` and `test_observ
 |---|---|---|
 | Paged cache allocator, block reuse, prefix caching, chunked prefill | Done | Attention does not read blocks directly. They are first copied into one piece, as [internals](internals.md#the-kv-cache) explains |
 | Scheduling policies, OpenAI-compatible API, dashboard | Done | `fcfs`, and `shortest` with aging |
-| Quantization experiments | Partial | Storage and error of one Qwen weight matrix. No quantized inference |
-| Hugging Face comparison | Done, CPU | Kvern is about equally fast |
+| Quantization experiments | Done, CPU | [Weight-only generation](experiments/weight-only.md) uses INT8 and INT4 decoder storage with FP32 computation. No integer kernel or serving mode |
+| Hugging Face comparison | Done, CPU | [Matched the reference tokens](benchmarks.md#six-generation-modes). Throughput depends on the workload |
 | vLLM comparison | Missing | `compare_servers.py` is ready, but has only run against Kvern |
 | GPU profiling | Unverified | See below |
 
@@ -76,27 +76,27 @@ All ten planned endpoints exist and are tested in `test_api.py` and `test_observ
 | # | Comparison | State |
 |---|---|---|
 | 1 | CPU and GPU | Missing, needs a GPU |
-| 2 | FP32 and FP16 | Partial: error and size of one matrix, no speed or memory of inference |
+| 2 | FP32 and FP16 | [Measured on CPU](benchmarks.md#weight-precision) with unique parameter storage, TTFT, throughput and a greedy token comparison |
 | 3, 5, 6, 7, 11 | Cache, batching, continuous batching, batch sizes, Hugging Face | Done, CPU |
-| 4 | Short and long context | Partial: 32, 128 and 512 tokens. The planned 1,024 was not measured |
-| 8 | Scheduling policies | Partial: `benchmarks/benchmark_policies.py` works with a tiny model. No numbers for Qwen yet |
-| 9 | Contiguous and block-based cache | Missing |
-| 10 | Standard and optimized attention | Partial: equality is tested, speed is not measured |
+| 4 | Short and long context | [Measured on CPU](benchmarks.md#prompt-size-and-cache-reuse) at 32, 128, 512 and 1,024 prompt tokens |
+| 8 | Scheduling policies | [Measured on Qwen](benchmarks.md#batch-size-and-scheduling) with two policies and six jobs sharing one slot |
+| 9 | Contiguous and block-based cache | [Measured on CPU](../results/kernels_cpu.json) with one layer and synthetic FP32 inputs |
+| 10 | Standard and optimized attention | [Timing and numerical agreement on CPU](../results/kernels_cpu.json). CUDA remains unverified |
 | 12 | vLLM | Missing, needs Linux and usually a GPU |
 
-Also missing from section 13: outputs of up to 256 tokens, fixed numbers of clients (the load test uses arrival rates instead), plots, and the single final table with peak VRAM.
+For section 13 the [CPU report](benchmarks.md) records 32, 64, 128 and 256 output tokens, one to eight batch slots, two HTTP sweeps with 1, 2, 4, 8 and 16 clients and a six-mode throughput table with plots. Each sweep varies one dimension. Peak VRAM is unavailable on this machine. The table includes raw timings and preserves nulls for GPU readings.
 
 ## Lessons (section 7)
 
 | Lessons | State |
 |---|---|
-| B1 | Partial: byte-level BPE. No character tokenizer |
-| B2, B13 | Missing: tensor and CUDA exercises |
+| B1 | [Character, byte-level BPE and Hugging Face comparison](experiments/tokenizers.md) with CPU tests |
+| B2, B13 | [Tensor layout, operations and GPU execution](experiments/tensors.md) with CPU results. CUDA remains unverified |
 | B3 to B6 | Done: rotary embeddings, attention and a whole tiny Qwen rebuilt and compared |
 | B7 to B12, B18 to B27 | Done inside the engine and its tests |
-| B14, B15 | Partial: a memory copy test on the CPU. GPU part unverified |
-| B16, B17 | Partial, as experiments 2 and 10 |
-| B28 to B30 | Partial: prefix reuse is in the engine, the rest are explanations and simulations |
+| B14, B15 | [Profiling, allocation and bandwidth](experiments/tensors.md) with CPU results. GPU runs remain unverified |
+| B16, B17 | [Precision](benchmarks.md#weight-precision) and [attention](../results/kernels_cpu.json) measured on the CPU. GPU runs remain unverified |
+| B28 to B31 | [Architecture study](experiments/b28-vllm.md), [speculative decoding](experiments/b29-optimizations.md), [replica routing](experiments/b30-distributed.md), [CPU demo](demo.mp4). External engines and multi-device deployment are unverified |
 
 ## GPU features that have never run
 
@@ -106,12 +106,13 @@ This computer has no NVIDIA GPU. The items below exist in code, but **nothing he
 |---|---|---|
 | Inference in FP16 | `configs/rtx2050.yaml`, `runtime/device.py` | Output close to FP32, no NaN, fits in 4 GB |
 | GPU memory in `/stats`, `/metrics` and the dashboard | `runtime/memory.py` | Compare with `nvidia-smi`. The new dashboard panel has not been looked at either |
+| GPU utilization in `/stats` and `/metrics` | `runtime/memory.py` | Install the optional `nvidia-ml-py` bindings and compare device utilization with `nvidia-smi` under load and at idle |
 | Profiling GPU operations | `benchmarks/profile_engine.py` | Shares are of GPU time |
 | Recovery when GPU memory runs out | `scheduler/batching.py` | Tested with other errors only |
 | CUDA image | `Dockerfile`, `TORCH_INDEX` | Never built |
 | FlashAttention example | [Lesson 2](experiments.md#2-trace-the-attention-calculation) | Never run |
 
-GPU *utilization* (section 4.9) is **missing**, not just unverified. It needs NVIDIA's management library. Use `nvidia-smi` until then. Nsight, Triton and CUDA graphs were not used.
+GPU utilization (section 4.9) was tested with synthetic values only. See [observability](observability.md) for the optional dependencies and unavailable readings. Nsight, Triton and CUDA graphs were not used.
 
 ## Problems found and fixed in this audit
 
@@ -136,9 +137,10 @@ Each has a regression test that failed first.
 
 Added because the blueprint promised them: GPU memory numbers, a profiler script, a policy benchmark, `max_sequence_length`, the missing reply fields and `.env.example`.
 
+Chat messages now reject reserved tokenizer markers before the chat template is applied. Raw text input remains available for preformatted prompts. A regression test covers requests containing reserved markers.
+
 ## Still open
 
-- Everything marked partial, missing or unverified above.
-- Text such as `<|im_end|>` in a chat message still acts as a control token. This is a [documented limit](internals.md#limits).
+- GPU validation, live third-party server comparison and the optional research extensions remain separate from the verified CPU implementation.
 - Tokenizing that has already begun cannot be interrupted when its client leaves.
 - There is no `LICENSE` file. Which one to use is the owner's choice.

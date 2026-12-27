@@ -13,6 +13,20 @@ Both commands run offline on a CPU. The benchmark defaults to seeded random weig
 .venv\Scripts\python benchmarks/experiments/precision.py --qwen --output results/experiments/qwen_cpu.json
 ```
 
+## Lesson guide
+
+| Topic | Exercise |
+| --- | --- |
+| B1 | [Compare character, byte-pair and Hugging Face tokenizers](experiments/tokenizers.md) |
+| B2 and B13–B15 | [Measure tensor layout, memory traffic and matrix operations](experiments/tensors.md) |
+| B3–B6 | [Trace attention](#2-trace-the-attention-calculation) and compare [Qwen logits](../tests/correctness/test_qwen.py) |
+| B7–B12 and B18–B27 | Follow a [request through the engine](internals.md), [HTTP API](api.md) and [metrics](observability.md) |
+| B16–B17 | [Measure quantization error](#3-measure-precision-and-bytes), [pack a real Qwen decoder](experiments/weight-only.md), run [FP32 and FP16 inference](../benchmarks/benchmark_precision.py) and [compare cache and attention operations](../benchmarks/compare_kernels.py) |
+| B28 | [Follow a request through Kvern and vLLM](experiments/b28-vllm.md) |
+| B29 | [Try prefix caching and speculative decoding](experiments/b29-optimizations.md) |
+| B30 | [Route requests across replicas](experiments/b30-distributed.md) |
+| B31 | [Watch a 40-second replay of a local CPU run](demo.mp4) and [review the blueprint](blueprint-audit.md) |
+
 ## 1. Learn a vocabulary
 
 [`ByteBPE`](../src/kvern/experiments/bpe.py) starts with all 256 possible byte values. Training counts adjacent pairs and replaces the most frequent repeated pair from left to right. Encoding replays the learned merges in order. Decoding joins bytes before interpreting UTF-8, so unseen characters can span several tokens.

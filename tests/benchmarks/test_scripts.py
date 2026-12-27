@@ -52,3 +52,31 @@ def test_the_profile_separates_prefill_from_decode(run, capsys):
         assert any("scaled_dot_product" in name for name in names), names
         assert sum(op["share"] for op in stage["operations"]) <= 1.001
     assert "| prefill |" in capsys.readouterr().out
+
+
+def test_generated_lengths_each_use_a_new_cache(run):
+    report = run(
+        "benchmark_kv_cache",
+        "--prompt-lengths",
+        "8",
+        "--new-tokens",
+        "3",
+        "--output-lengths",
+        "20",
+        "4",
+        "--repeats",
+        "2",
+    )
+    short, long = report["output_sweep"]
+    assert [short["new_tokens"], long["new_tokens"]] == [4, 20]
+    assert short["prompt_tokens"] == long["prompt_tokens"] == 8
+    assert 0 < short["kv_cache_bytes"] < long["kv_cache_bytes"]
+    assert len(long["elapsed_s"]) == 2 and min(long["elapsed_s"]) > 0
+
+
+@pytest.mark.parametrize(
+    "arg", ["--repeats", "--prompt-lengths", "--new-tokens", "--output-lengths"]
+)
+def test_invalid_cache_measurements_are_rejected(run, arg):
+    with pytest.raises(SystemExit, match="2"):
+        run("benchmark_kv_cache", arg, "0")

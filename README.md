@@ -6,6 +6,8 @@ A *kvern* is a Norse hand mill. This one grinds out tokens, and its name starts 
 
 Kvern has its own Qwen2 forward pass, block-based KV cache with prefix reuse, continuous batching, sampling and text streaming. Hugging Face provides the weights and the tokenizer, and serves as the reference in tests.
 
+[Watch the CPU demo](docs/demo.mp4) · [Read the CPU results](docs/benchmarks.md) · [Work through the lessons](docs/experiments.md) · [Check blueprint coverage](docs/blueprint-audit.md)
+
 ## Status
 
 | Version | Feature | State |
