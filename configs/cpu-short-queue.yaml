@@ -1,0 +1,20 @@
+model:
+  name: Qwen/Qwen2.5-0.5B-Instruct
+  device: cpu
+  dtype: float32
+
+generation:
+  max_new_tokens: 256
+  temperature: 0.7
+  top_k: 50
+  top_p: 0.9
+
+scheduler:
+  max_active_requests: 4
+  # A short queue shows overload soon. results/load_cpu.json was measured with this file.
+  max_waiting_requests: 8
+  # Smaller pieces of prompt keep running requests responsive on a slow processor.
+  max_prefill_tokens: 128
+
+cache:
+  memory_budget_mb: 256

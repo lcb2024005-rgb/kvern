@@ -30,7 +30,7 @@ def test_empty_yaml_gives_defaults(tmp_path):
 
 
 def test_shipped_configs_exist():
-    assert {p.name for p in CONFIGS} == {"cpu.yaml", "rtx2050.yaml"}
+    assert {p.name for p in CONFIGS} == {"cpu.yaml", "cpu-short-queue.yaml", "rtx2050.yaml"}
 
 
 @pytest.mark.parametrize("path", CONFIGS, ids=lambda p: p.name)

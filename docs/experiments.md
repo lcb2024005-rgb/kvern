@@ -74,12 +74,21 @@ Run [the parallelism tests](../tests/experiments/test_parallelism.py) alongside 
 
 ## 5. Compare local streaming servers
 
-[compare_servers.py](../benchmarks/experiments/compare_servers.py) sends the same ordered prompts to already-running servers on `127.0.0.1`. It requires an unauthenticated `/v1/chat/completions` SSE endpoint supporting `stream_options.include_usage`, `usage.completion_tokens` and `[DONE]`. Use matching model IDs, precision, chat templates and cache settings. Substitute the local ports in this example. Add `--server kvern=8000` when Kvern exposes the same contract.
+[compare_servers.py](../benchmarks/experiments/compare_servers.py) sends the same ordered prompts to already-running servers on `127.0.0.1`. It requires an unauthenticated `/v1/chat/completions` SSE endpoint supporting `stream_options.include_usage`, `usage.completion_tokens` and `[DONE]`. Use matching model IDs, precision, chat templates and cache settings. [Kvern's own server](api.md) offers this endpoint when it runs without an API key. Substitute the local ports in these examples.
+
+To measure Kvern alone, start it in one terminal and run the script in another:
 
 ```powershell
-.venv\Scripts\python benchmarks/experiments/compare_servers.py --server vllm=8001 --server sglang=8002 --model Qwen/Qwen2.5-0.5B-Instruct --prompt "Explain a KV cache." --prompt "Count from 1 to 20." --warmup 2 --repeats 50 --max-tokens 32 --output results/experiments/local_servers.json
+.venv\Scripts\kvern-server --config configs/cpu.yaml
+.venv\Scripts\python benchmarks/experiments/compare_servers.py --server kvern=8000 --repeats 3 --max-tokens 16
+```
+
+To compare several servers:
+
+```powershell
+.venv\Scripts\python benchmarks/experiments/compare_servers.py --server kvern=8000 --server vllm=8001 --server sglang=8002 --model Qwen/Qwen2.5-0.5B-Instruct --prompt "Explain a KV cache." --prompt "Count from 1 to 20." --warmup 2 --repeats 50 --max-tokens 32 --output results/experiments/local_servers.json
 ```
 
 Each request opens a fresh connection at concurrency one. TTFT ends at the first nonempty text delta. TPOT estimates the interval from first to last text divided by completion tokens minus one. It is unavailable for single-token or single-chunk output. Buffering and hidden tokens can skew this estimate. Latency runs through `[DONE]`. The JSON includes nearest-rank p50, p95 and p99, individual samples, requests/s and output tokens/s, excluding warm-ups. Throughput uses summed request durations. The report omits prompt and response text, so keep the command for reproducibility.
 
-Only [mock loopback streams](../tests/experiments/test_compare_servers.py) were tested. No live cross-engine numbers are available.
+The script was tested with [mock loopback streams](../tests/experiments/test_compare_servers.py) and run against a live Kvern server. It has not been run against vLLM or SGLang, so no cross-engine numbers are available. To see how Kvern behaves with several clients at once, use the [load test](../README.md#benchmarks).

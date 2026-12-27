@@ -159,15 +159,23 @@ With one slot the two modes do the same work, so it was measured once.
 
 | Requests/s | Sent | Refused | Tokens/s | TTFT p50 / p95 / p99 | Time per token p50 / p95 / p99 | Total p50 / p95 / p99 |
 |---:|---:|---:|---:|---|---|---|
-| 0.25 | 6 | 0 | 4.1 | 0.29 / 0.72 / 0.72 s | 238 / 298 / 298 ms | 2.4 / 5.3 / 5.3 s |
-| 0.5 | 15 | 0 | 6.5 | 0.50 / 1.29 / 1.29 s | 230 / 307 / 307 ms | 2.8 / 6.8 / 6.8 s |
-| 1 | 26 | 0 | 9.5 | 0.49 / 2.47 / 2.70 s | 232 / 314 / 372 ms | 3.0 / 5.4 / 6.5 s |
-| 2 | 58 | 14 | 11.2 | 4.51 / 10.67 / 10.83 s | 263 / 525 / 705 ms | 7.1 / 14.4 / 15.7 s |
+| 0.25 | 6 | 0 | 4.2 | 0.21 / 0.29 / 0.29 s | 111 / 136 / 136 ms | 1.4 / 2.9 / 2.9 s |
+| 0.5 | 15 | 0 | 6.5 | 0.23 / 0.63 / 0.63 s | 149 / 192 / 192 ms | 1.6 / 4.2 / 4.2 s |
+| 1 | 26 | 0 | 9.7 | 0.30 / 1.35 / 1.48 s | 157 / 255 / 261 ms | 1.8 / 4.3 / 4.4 s |
+| 2 | 58 | 11 | 14.2 | 3.23 / 7.04 / 7.21 s | 239 / 475 / 501 ms | 6.3 / 9.3 / 10.1 s |
 
-Up to 1 request/s the server keeps up. At 2 it is overloaded: the queue fills, waiting dominates, and further requests are refused at once with status 429. No request failed. With so few requests, p95 and p99 are close to the slowest one seen, so treat them as rough.
+Up to 1 request/s the server keeps up. At 2 it is overloaded: the queue fills, waiting dominates, and further requests are refused at once with status 429. No request failed. With so few requests, p95 and p99 are close to the slowest one seen, so treat them as rough. An answer whose text arrives in one piece has no time per token and is left out of that column. Here there were none.
+
+The queue of eight comes from [configs/cpu-short-queue.yaml](configs/cpu-short-queue.yaml). The normal `configs/cpu.yaml` lets 64 wait, so it would refuse nothing here and make requests wait longer instead. To repeat the test, use two terminals:
 
 ```powershell
-.venv\Scripts\python benchmarks/load_test.py --rates 0.25 0.5 1 2     # needs a running server
+.venv\Scripts\kvern-server --config configs/cpu-short-queue.yaml
+.venv\Scripts\python benchmarks/load_test.py --rates 0.25 0.5 1 2 --output results/load_cpu.json
+```
+
+The other benchmarks need no server:
+
+```powershell
 .venv\Scripts\python benchmarks/benchmark_kv_cache.py
 .venv\Scripts\python benchmarks/benchmark_batching.py
 .venv\Scripts\python benchmarks/benchmark_prefix_cache.py

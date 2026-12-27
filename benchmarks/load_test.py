@@ -1,7 +1,7 @@
 """Send requests to a running server at several rates, and measure what clients experience.
 
-    kvern-server --config configs/cpu.yaml
-    python benchmarks/load_test.py --rates 0.25 0.5 1 --output results/load_cpu.json
+    kvern-server --config configs/cpu-short-queue.yaml
+    python benchmarks/load_test.py --rates 0.25 0.5 1 2 --output results/load_cpu.json
 
 Requests arrive at random moments, whether or not earlier ones are done, as they would from
 independent users. A test that waits for answers before asking again would slow down together
@@ -11,12 +11,14 @@ with the server and hide the overload.
 import argparse
 import asyncio
 import json
+import math
 import random
 import time
 from pathlib import Path
 
 import httpx
 
+MAX_REQUESTS = 100_000  # For each rate. Beyond this, a typing error is more likely.
 SYSTEM = (
     "You are a helpful assistant for a small museum. Answer briefly and politely. If you do "
     "not know something, say so. Opening hours are nine to five, and Mondays are closed."
@@ -52,6 +54,7 @@ async def ask(client: httpx.AsyncClient, model: str, question: str, max_tokens: 
     }
     started = time.perf_counter()
     first = last = usage = None
+    pieces = 0
     async with client.stream("POST", "/v1/chat/completions", json=body) as response:
         if response.status_code != 200:
             return {"status": response.status_code}
@@ -65,12 +68,14 @@ async def ask(client: httpx.AsyncClient, model: str, question: str, max_tokens: 
             if event["choices"] and event["choices"][0]["delta"].get("content"):
                 last = time.perf_counter()
                 first = first or last
+                pieces += 1
     tokens = usage["completion_tokens"]
     return {
         "status": 200,
         "tokens": tokens,
         "ttft_s": first - started if first else None,
-        "tpot_s": (last - first) / (tokens - 1) if first and tokens > 1 else None,
+        # Text that arrives all at once says nothing about the time between tokens.
+        "tpot_s": (last - first) / (tokens - 1) if pieces > 1 and tokens > 1 else None,
         "e2e_s": time.perf_counter() - started,
     }
 
@@ -100,21 +105,41 @@ async def run_rate(client, model: str, rate: float, seconds: float, max_tokens: 
     }
     for name in ("ttft_s", "tpot_s", "e2e_s"):
         values = [r[name] for r in done if r[name] is not None]
-        row[name] = {f"p{p}": percentile(values, p) for p in (50, 95, 99)}
+        row[name] = {"count": len(values)}
+        row[name].update({f"p{p}": percentile(values, p) for p in (50, 95, 99)})
     return row
 
 
-async def main():
+def positive(text: str) -> float:
+    value = float(text)
+    if not (math.isfinite(value) and value > 0):
+        raise argparse.ArgumentTypeError(f"{text} is not a finite number above 0")
+    return value
+
+
+def positive_int(text: str) -> int:
+    value = int(text)
+    if value < 1:
+        raise argparse.ArgumentTypeError(f"{text} is not a whole number above 0")
+    return value
+
+
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument("--url", default="http://127.0.0.1:8000")
-    parser.add_argument("--rates", type=float, nargs="+", default=[0.25, 0.5, 1])
-    parser.add_argument("--seconds", type=float, default=30, help="how long each rate is sent")
-    parser.add_argument("--max-tokens", type=int, default=24)
+    parser.add_argument("--rates", type=positive, nargs="+", default=[0.25, 0.5, 1])
+    parser.add_argument("--seconds", type=positive, default=30, help="how long each rate is sent")
+    parser.add_argument("--max-tokens", type=positive_int, default=24)
     parser.add_argument("--output", type=Path, help="save the numbers as JSON")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if max(args.rates) * args.seconds > MAX_REQUESTS:
+        parser.error(f"too many requests: a rate may send at most {MAX_REQUESTS} on average")
+    asyncio.run(run(args))
 
+
+async def run(args: argparse.Namespace) -> None:
     limits = httpx.Limits(max_connections=None)
     async with httpx.AsyncClient(
         base_url=args.url, timeout=600, limits=limits, trust_env=False
@@ -130,7 +155,7 @@ async def main():
             rows.append(row)
 
             def show(name, scale=1, digits=1, row=row):
-                values = [v for v in row[name].values() if v is not None]
+                values = [row[name][p] for p in ("p50", "p95", "p99") if row[name]["count"]]
                 return " / ".join(f"{scale * v:.{digits}f}" for v in values) or "-"
 
             print(
@@ -153,4 +178,4 @@ async def main():
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
