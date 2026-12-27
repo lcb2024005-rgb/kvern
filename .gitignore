@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Model weights
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.gguf
+models_downloaded/
+
+# Caches
+.cache/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.huggingface/
+
+# Profiling and temporary results
+*.log
+*.nsys-rep
+*.ncu-rep
+results/raw/
+
+# Build artifacts
+build/
+dist/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db

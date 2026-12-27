@@ -1,0 +1,63 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 12,
+  "torch": "2.16.0+cpu",
+  "new_tokens": 6,
+  "repeats": 2,
+  "rows": [
+    {
+      "prompt_tokens": 32,
+      "uncached": {
+        "ttft_ms": 211.54540000043198,
+        "tpot_ms": 208.18485000017972,
+        "decode_tokens_per_s": 4.803423495989918,
+        "kv_cache_mib": 0.0
+      },
+      "cached": {
+        "ttft_ms": 222.4708499988992,
+        "tpot_ms": 97.63815000042086,
+        "decode_tokens_per_s": 10.241898274349621,
+        "kv_cache_mib": 0.8671875
+      },
+      "same_output": true,
+      "decode_speedup": 2.132208055962576
+    },
+    {
+      "prompt_tokens": 128,
+      "uncached": {
+        "ttft_ms": 537.2580500006734,
+        "tpot_ms": 571.1590000000797,
+        "decode_tokens_per_s": 1.7508259521426792,
+        "kv_cache_mib": 0.0
+      },
+      "cached": {
+        "ttft_ms": 563.2141500000216,
+        "tpot_ms": 90.42039999985718,
+        "decode_tokens_per_s": 11.059451185811824,
+        "kv_cache_mib": 3.1171875
+      },
+      "same_output": true,
+      "decode_speedup": 6.316705079837977
+    },
+    {
+      "prompt_tokens": 512,
+      "uncached": {
+        "ttft_ms": 2237.7886499998567,
+        "tpot_ms": 2184.91559999984,
+        "decode_tokens_per_s": 0.45768358283499516,
+        "kv_cache_mib": 0.0
+      },
+      "cached": {
+        "ttft_ms": 2173.4396000001652,
+        "tpot_ms": 96.55014999952982,
+        "decode_tokens_per_s": 10.357311718364702,
+        "kv_cache_mib": 12.1171875
+      },
+      "same_output": true,
+      "decode_speedup": 22.62985194751619
+    }
+  ]
+}
