@@ -2,29 +2,32 @@
 
 import pytest
 import torch
+from helpers import greedy
 
+from kvern.cache.kv_cache import KVCache
 from kvern.config import SamplingParams
 from kvern.exceptions import InvalidRequestError
-from kvern.generation.generator import Generator
+from kvern.generation.generator import StaticGenerator
 from kvern.models.executor import ModelExecutor
 
 PROMPT = [5, 17, 200, 3, 42]
-GREEDY = SamplingParams(temperature=0, max_new_tokens=30)
+PROMPTS = [PROMPT, [9], [100, 101, 102, 103, 104, 105, 106, 107, 108], [250, 1]]
 
 
 @pytest.fixture
-def generator(tiny_model):
-    return Generator(ModelExecutor(tiny_model), eos_token_ids=set())
+def generator(tiny_qwen):
+    return StaticGenerator(ModelExecutor(tiny_qwen))
 
 
-def test_cached_logits_match_full_recomputation_at_every_position(tiny_model):
-    executor = ModelExecutor(tiny_model)
-    tokens = torch.randint(0, 260, (1, 40), generator=torch.Generator().manual_seed(1))
-    logits, cache = executor.forward(tokens[:, :10], use_cache=True)
+def test_cached_logits_match_full_recomputation_at_every_position(tiny_qwen):
+    executor = ModelExecutor(tiny_qwen)
+    tokens = torch.randint(0, 260, (40,), generator=torch.Generator().manual_seed(1)).tolist()
+    cache = KVCache(tiny_qwen.config, 10, 4, torch.float32)
+    sequence = cache.open(tokens[:10], 40)
+    cached = executor.run([tokens[:10]], cache, [sequence])
     for end in range(10, 40):
-        full, _ = executor.forward(tokens[:, :end], use_cache=False)
-        torch.testing.assert_close(logits, full, atol=1e-5, rtol=1e-4)
-        logits, cache = executor.forward(tokens[:, end : end + 1], cache=cache, use_cache=True)
+        torch.testing.assert_close(cached, executor.run([tokens[:end]]), atol=1e-5, rtol=1e-4)
+        cached = executor.run([[tokens[end]]], cache, [sequence])
 
 
 @pytest.mark.parametrize("use_cache", [True, False])
@@ -37,7 +40,7 @@ def test_greedy_output_matches_hugging_face(tiny_model, generator, use_cache, pe
         do_sample=False,
         repetition_penalty=penalty,
     )[0, len(PROMPT) :].tolist()
-    params = GREEDY.model_copy(update={"repetition_penalty": penalty})
+    params = SamplingParams(temperature=0, max_new_tokens=30, repetition_penalty=penalty)
     assert generator.generate(PROMPT, params, use_cache=use_cache).token_ids == expected
 
 
@@ -48,57 +51,71 @@ def test_seeded_sampling_is_the_same_with_and_without_cache(generator):
     assert cached.token_ids == uncached.token_ids
 
 
-def test_stops_at_the_end_token(tiny_model, generator):
-    free_run = generator.generate(PROMPT, GREEDY).token_ids
+@pytest.mark.parametrize("use_cache", [True, False])
+def test_static_batch_matches_each_prompt_alone(generator, use_cache):
+    params = [greedy(n) for n in (3, 15, 1, 8)]
+    batched = generator.generate_batch(PROMPTS, params, use_cache=use_cache)
+    alone = [generator.generate(p, s) for p, s in zip(PROMPTS, params, strict=True)]
+    assert [r.token_ids for r in batched] == [r.token_ids for r in alone]
+    assert [len(r.token_ids) for r in batched] == [3, 15, 1, 8]
+
+
+def test_static_batch_may_grow_past_the_context_length(generator):
+    # Row 0 is still computed after it has finished, beyond the last position there is.
+    prompts, params = [list(range(100)), [7, 8]], [greedy(5), greedy(120)]
+    batched = generator.generate_batch(prompts, params)
+    assert batched[1].token_ids == generator.generate(prompts[1], params[1]).token_ids
+
+
+def test_stops_at_the_end_token(tiny_qwen, generator):
+    free_run = generator.generate(PROMPT, greedy(30)).token_ids
     end = free_run[4]
-    stopped = Generator(ModelExecutor(tiny_model), eos_token_ids={end}).generate(PROMPT, GREEDY)
+    stopped = StaticGenerator(ModelExecutor(tiny_qwen), {end}).generate(PROMPT, greedy(30))
     assert stopped.token_ids == free_run[: free_run.index(end) + 1]
     assert stopped.finish_reason == "stop"
 
 
-def test_respects_the_token_limit(generator):
-    result = generator.generate(PROMPT, SamplingParams(temperature=0, max_new_tokens=4))
-    assert (len(result.token_ids), result.finish_reason) == (4, "length")
-
-
-def test_decode_steps_feed_one_token_with_cache_and_everything_without(tiny_model):
+def test_decode_steps_feed_one_token_with_cache_and_everything_without(tiny_qwen):
     class RecordingExecutor(ModelExecutor):
-        def __init__(self, model):
-            super().__init__(model)
-            self.lengths = []
+        def run(self, token_ids, *args):
+            lengths.append(len(token_ids[0]))
+            return super().run(token_ids, *args)
 
-        def forward(self, input_ids, *args, **kwargs):
-            self.lengths.append(input_ids.shape[1])
-            return super().forward(input_ids, *args, **kwargs)
-
-    params = SamplingParams(temperature=0, max_new_tokens=4)
-    cached, uncached = RecordingExecutor(tiny_model), RecordingExecutor(tiny_model)
-    Generator(cached, set()).generate(PROMPT, params, use_cache=True)
-    Generator(uncached, set()).generate(PROMPT, params, use_cache=False)
-    assert cached.lengths == [5, 1, 1, 1]
-    assert uncached.lengths == [5, 6, 7, 8]
+    generator = StaticGenerator(RecordingExecutor(tiny_qwen))
+    lengths = []
+    generator.generate(PROMPT, greedy(4), use_cache=True)
+    assert lengths == [5, 1, 1, 1]
+    lengths = []
+    generator.generate(PROMPT, greedy(4), use_cache=False)
+    assert lengths == [5, 6, 7, 8]
 
 
-def test_reports_timing_and_cache_size(generator):
-    result = generator.generate(PROMPT, SamplingParams(temperature=0, max_new_tokens=4))
+def test_reports_timing_and_reserved_memory(generator):
+    result = generator.generate(PROMPT, greedy(4))
     assert result.ttft_s > 0
     assert len(result.decode_step_s) == 3
     assert result.tpot_s == pytest.approx(sum(result.decode_step_s) / 3)
-    # The last token is never fed back, so 5 prompt + 3 decoded tokens are cached.
+    # 9 tokens fill one 16-token block.
     # 2 (K and V) * 2 layers * 2 KV heads * head size 8 * 4 bytes = 256 bytes per token.
-    assert result.kv_cache_bytes == 8 * 256
+    assert result.kv_cache_bytes == 16 * 256
 
 
 def test_single_token_output_has_no_tpot(generator):
-    result = generator.generate(PROMPT, SamplingParams(temperature=0, max_new_tokens=1))
-    assert result.tpot_s is None
+    assert generator.generate(PROMPT, greedy(1)).tpot_s is None
 
 
-def test_empty_prompt_is_rejected(generator):
-    with pytest.raises(InvalidRequestError, match="empty"):
-        generator.generate([], GREEDY)
+def test_empty_batch_gives_no_results(generator):
+    assert generator.generate_batch([], []) == []
 
 
-def test_request_longer_than_the_context_is_rejected(generator):
-    with pytest.raises(InvalidRequestError, match="128"):
-        generator.generate([1] * 100, GREEDY)
+@pytest.mark.parametrize(
+    "prompts, params, message",
+    [
+        ([[]], [greedy(1)], "empty"),
+        ([[1] * 100], [greedy(30)], "128"),
+        ([[1], [2]], [greedy(1)], "2 prompts but 1"),
+    ],
+)
+def test_impossible_requests_are_rejected(generator, prompts, params, message):
+    with pytest.raises(InvalidRequestError, match=message):
+        generator.generate_batch(prompts, params)

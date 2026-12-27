@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
@@ -12,6 +12,7 @@ class _Strict(BaseModel):
 
 class ModelConfig(_Strict):
     name: str = "Qwen/Qwen2.5-0.5B-Instruct"
+    revision: str | None = Field(None, description="Branch, tag or commit to download")
     device: str = "auto"
     dtype: Literal["auto", "float32", "float16", "bfloat16"] = "auto"
 
@@ -23,15 +24,28 @@ class SamplingParams(_Strict):
     top_p: float = Field(0.9, gt=0, le=1, description="1 disables the filter")
     repetition_penalty: float = Field(1.0, ge=0.1, le=10, description="1 disables the penalty")
     seed: int | None = Field(None, ge=0, lt=2**63)
+    stop: tuple[Annotated[str, Field(min_length=1, max_length=200)], ...] = Field(
+        (), max_length=8, description="Texts that end the output. They are not included in it"
+    )
+
+
+class CacheConfig(_Strict):
+    memory_budget_mb: int = Field(256, ge=1, description="Allocated once, at start-up")
+    block_size: int = Field(16, ge=1, description="Tokens per block")
+    prefix_caching: bool = Field(True, description="Reuse blocks of prompts that start alike")
 
 
 class SchedulerConfig(_Strict):
-    max_active_requests: int = Field(4, ge=1, description="How many requests run at once")
+    policy: Literal["fcfs", "shortest"] = "fcfs"
+    max_active_requests: int = Field(4, ge=1, strict=True, description="How many run at once")
+    max_waiting_requests: int = Field(64, ge=1, description="Beyond this, requests are refused")
+    max_prefill_tokens: int = Field(512, ge=1, description="Prompt tokens computed per step")
 
 
 class EngineConfig(_Strict):
     model: ModelConfig = ModelConfig()
     generation: SamplingParams = SamplingParams()
+    cache: CacheConfig = CacheConfig()
     scheduler: SchedulerConfig = SchedulerConfig()
 
     @classmethod

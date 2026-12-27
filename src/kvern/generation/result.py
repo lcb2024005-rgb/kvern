@@ -7,10 +7,12 @@ from kvern.generation.stopping import FinishReason
 class GenerationResult:
     token_ids: list[int]
     finish_reason: FinishReason
-    ttft_s: float  # From submission to the first token, so it includes any queue time.
+    # From submission to the first token, so it includes any queue time. None without a token.
+    ttft_s: float | None
     decode_step_s: list[float]  # Time between one token and the next.
-    kv_cache_bytes: int
-    queue_s: float = 0.0
+    queue_s: float | None  # None if it never started.
+    cached_prompt_tokens: int
+    kv_cache_bytes: int  # Memory reserved for this request, in whole blocks.
 
     @property
     def tpot_s(self) -> float | None:

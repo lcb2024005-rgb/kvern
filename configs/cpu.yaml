@@ -11,3 +11,9 @@ generation:
 
 scheduler:
   max_active_requests: 4
+  max_waiting_requests: 64
+  # Smaller pieces of prompt keep running requests responsive on a slow processor.
+  max_prefill_tokens: 128
+
+cache:
+  memory_budget_mb: 256

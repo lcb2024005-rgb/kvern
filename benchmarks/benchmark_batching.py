@@ -1,108 +1,85 @@
-"""Measure throughput when the same eight requests run in batches of different sizes.
+"""Compare static and continuous batching at several batch sizes.
 
     python benchmarks/benchmark_batching.py --output results/batching_cpu.json
 
-"equal" gives every request the same output length. "mixed" gives them different lengths
-with the same total, which shows how much a static batch wastes on finished requests.
+All requests are waiting at the start and want different output lengths. Static batching runs
+them in groups that start and end together. Continuous batching refills a slot as soon as its
+request finishes.
 """
 
-import argparse
-import json
-import platform
-from pathlib import Path
-from statistics import median
+from statistics import mean, median
 from time import perf_counter
 
-import torch
+from common import greedy, load_engine, make_batcher, make_prompts, parser, save
 
-from kvern.config import EngineConfig, SamplingParams
-from kvern.engine import InferenceEngine
+from kvern.generation.generator import StaticGenerator
 
-FILLER = "The river turned the mill, and the mill turned grain into flour for the village. "
-OUTPUT_LENGTHS = {"equal": [8] * 8, "mixed": [2, 14, 4, 12, 6, 10, 2, 14]}
+OUTPUT_LENGTHS = [4, 28, 8, 12, 24, 4, 6, 10]
 
 
-def run(engine, prompts, limits, batch_size):
-    """Return the wall time, the share of row steps that produced a token, and the output."""
-    params = [SamplingParams(temperature=0, max_new_tokens=n) for n in limits]
-    outputs, row_steps = [], 0
+def run_static(engine, prompts, slots):
+    """Return total seconds, seconds until each request finished, and the output."""
+    generator = StaticGenerator(engine.batcher.executor)
+    params = [greedy(n) for n in OUTPUT_LENGTHS]
     started = perf_counter()
-    for i in range(0, len(prompts), batch_size):
-        outputs += engine.generator.generate_batch(
-            prompts[i : i + batch_size], params[i : i + batch_size]
-        )
-        row_steps += batch_size * max(limits[i : i + batch_size])
-    return perf_counter() - started, sum(limits) / row_steps, [o.token_ids for o in outputs]
+    latencies, outputs = [], []
+    for i in range(0, len(prompts), slots):
+        group_started = perf_counter() - started
+        for r in generator.generate_batch(prompts[i : i + slots], params[i : i + slots]):
+            # Counted when its own last token appeared, not when the group ended.
+            latencies.append(group_started + r.ttft_s + sum(r.decode_step_s))
+            outputs.append(r.token_ids)
+    return perf_counter() - started, latencies, outputs
+
+
+def run_continuous(engine, prompts, slots):
+    batcher = make_batcher(engine, slots)
+    started = perf_counter()
+    lengths = zip(prompts, OUTPUT_LENGTHS, strict=True)
+    requests = [batcher.submit(prompt, greedy(n)) for prompt, n in lengths]
+    batcher.run()
+    seconds = perf_counter() - started
+    latencies = [r.token_times[-1] - started for r in requests]
+    return seconds, latencies, [r.token_ids for r in requests]
+
+
+MODES = {"static": run_static, "continuous": run_continuous}
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
-    parser.add_argument("--config")
-    parser.add_argument("--batch-sizes", type=int, nargs="+", default=[1, 2, 4, 8])
-    parser.add_argument("--prompt-tokens", type=int, default=32)
-    parser.add_argument("--repeats", type=int, default=2)
-    parser.add_argument("--output", type=Path)
-    args = parser.parse_args()
-
-    config = EngineConfig.from_yaml(args.config) if args.config else EngineConfig()
-    engine = InferenceEngine.from_config(config)
-    # Fixed output lengths keep runs comparable, so end tokens are ignored.
-    engine.generator.eos_token_ids = set()
-    text_ids = engine.tokenizer.encode(FILLER * (args.prompt_tokens // 8 + 2))
-    prompts = [text_ids[i : i + args.prompt_tokens] for i in range(8)]
-    assert all(len(p) == args.prompt_tokens for p in prompts), "filler text is too short"
-    run(engine, prompts[:2], [4, 4], 2)  # Warm up.
+    options = parser(__doc__)
+    options.add_argument("--slots", type=int, nargs="+", default=[1, 2, 4, 8])
+    options.add_argument("--prompt-tokens", type=int, default=32)
+    args = options.parse_args()
+    engine = load_engine(args)
+    prompts = make_prompts(engine, len(OUTPUT_LENGTHS), args.prompt_tokens)
 
     # Go through every combination once per repeat, so a change in machine speed is shared.
-    combinations = [(w, b) for w in OUTPUT_LENGTHS for b in args.batch_sizes]
+    # With one slot the two modes do the same work.
+    combinations = [(m, s) for s in args.slots for m in MODES if s > 1 or m == "continuous"]
     runs = {combination: [] for combination in combinations}
     for _ in range(args.repeats):
-        for workload, batch_size in combinations:
-            limits = OUTPUT_LENGTHS[workload]
-            runs[workload, batch_size].append(run(engine, prompts, limits, batch_size))
+        for mode, slots in combinations:
+            runs[mode, slots].append(MODES[mode](engine, prompts, slots))
 
-    print("| Output lengths | Batch size | Tokens/s | Speedup | Useful row steps |")
-    print("|---|---:|---:|---:|---:|")
-    rows = []
-    for workload, batch_size in combinations:
-        results = runs[workload, batch_size]
-        rate = sum(OUTPUT_LENGTHS[workload]) / median(r[0] for r in results)
-        if batch_size == args.batch_sizes[0]:
-            base_rate, base_output = rate, results[0][2]
-        rows.append(
-            {
-                "output_lengths": workload,
-                "batch_size": batch_size,
-                "tokens_per_s": rate,
-                "speedup": rate / base_rate,
-                "useful_row_steps": results[0][1],
-                "seconds": [r[0] for r in results],
-                "same_output": results[0][2] == base_output,
-            }
-        )
-        print(
-            f"| {workload} | {batch_size} | {rate:.1f} | {rate / base_rate:.1f}x "
-            f"| {results[0][1]:.0%} |"
-        )
-        if results[0][2] != base_output:
-            print(f"WARNING: output at batch size {batch_size} differs from the first size")
-
-    if args.output:
-        report = {
-            "model": config.model.name,
-            "device": str(engine.model.device),
-            "dtype": str(engine.model.dtype),
-            "processor": platform.processor(),
-            "threads": torch.get_num_threads(),
-            "torch": torch.__version__,
-            "prompt_tokens": args.prompt_tokens,
-            "repeats": args.repeats,
-            "rows": rows,
+    print("| Slots | Batching | Tokens/s | Mean latency s |")
+    print("|---:|---|---:|---:|")
+    rows, expected = [], runs[combinations[0]][0][2]
+    for (mode, slots), results in runs.items():
+        assert all(r[2] == expected for r in results), "batching changed the output"
+        row = {
+            "slots": slots,
+            "batching": mode,
+            "tokens_per_s": sum(OUTPUT_LENGTHS) / median(r[0] for r in results),
+            "mean_latency_s": median(mean(r[1]) for r in results),
+            "seconds": [r[0] for r in results],
         }
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+        rows.append(row)
+        print(
+            f"| {slots} | {mode} | {row['tokens_per_s']:.1f} | {row['mean_latency_s']:.1f} |",
+            flush=True,
+        )
+    save(args, engine, prompt_tokens=args.prompt_tokens, output_lengths=OUTPUT_LENGTHS, rows=rows)
 
 
 if __name__ == "__main__":

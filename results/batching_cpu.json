@@ -5,104 +5,88 @@
   "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
   "threads": 12,
   "torch": "2.16.0+cpu",
-  "prompt_tokens": 32,
   "repeats": 2,
+  "prompt_tokens": 32,
+  "output_lengths": [
+    4,
+    28,
+    8,
+    12,
+    24,
+    4,
+    6,
+    10
+  ],
   "rows": [
     {
-      "output_lengths": "equal",
-      "batch_size": 1,
-      "tokens_per_s": 10.2151467930163,
-      "speedup": 1.0,
-      "useful_row_steps": 1.0,
+      "slots": 1,
+      "batching": "continuous",
+      "tokens_per_s": 5.4537799731437975,
+      "mean_latency_s": 10.30620945625003,
       "seconds": [
-        6.768487499999537,
-        5.761924700000236
-      ],
-      "same_output": true
+        14.53297030000067,
+        20.671970299999884
+      ]
     },
     {
-      "output_lengths": "equal",
-      "batch_size": 2,
-      "tokens_per_s": 16.216812910013676,
-      "speedup": 1.587526174474603,
-      "useful_row_steps": 1.0,
+      "slots": 2,
+      "batching": "static",
+      "tokens_per_s": 6.136383716895,
+      "mean_latency_s": 9.659895925000455,
       "seconds": [
-        4.034945200000948,
-        3.858097699998325
-      ],
-      "same_output": true
+        12.263589399999546,
+        19.025197099999787
+      ]
     },
     {
-      "output_lengths": "equal",
-      "batch_size": 4,
-      "tokens_per_s": 26.179538538995892,
-      "speedup": 2.5628156960890496,
-      "useful_row_steps": 1.0,
+      "slots": 2,
+      "batching": "continuous",
+      "tokens_per_s": 7.958079786804816,
+      "mean_latency_s": 7.580310874999782,
       "seconds": [
-        2.508680300001288,
-        2.380634299999656
-      ],
-      "same_output": true
+        10.47655549999945,
+        13.649867599999197
+      ]
     },
     {
-      "output_lengths": "equal",
-      "batch_size": 8,
-      "tokens_per_s": 34.90294513505116,
-      "speedup": 3.416783512001311,
-      "useful_row_steps": 1.0,
+      "slots": 4,
+      "batching": "static",
+      "tokens_per_s": 6.315779813033996,
+      "mean_latency_s": 8.058703799999648,
       "seconds": [
-        1.9108939999987342,
-        1.7564183000013145
-      ],
-      "same_output": true
+        17.70484159999978,
+        12.695204900001045
+      ]
     },
     {
-      "output_lengths": "mixed",
-      "batch_size": 1,
-      "tokens_per_s": 10.3845667100804,
-      "speedup": 1.0,
-      "useful_row_steps": 1.0,
+      "slots": 4,
+      "batching": "continuous",
+      "tokens_per_s": 9.054308591775234,
+      "mean_latency_s": 6.969553156250299,
       "seconds": [
-        6.356772600000113,
-        5.969211099998574
-      ],
-      "same_output": true
+        12.751287899998715,
+        8.454086100000495
+      ]
     },
     {
-      "output_lengths": "mixed",
-      "batch_size": 2,
-      "tokens_per_s": 11.477449479384259,
-      "speedup": 1.1052410562535062,
-      "useful_row_steps": 0.64,
+      "slots": 8,
+      "batching": "static",
+      "tokens_per_s": 8.82351801742333,
+      "mean_latency_s": 6.283810762500707,
       "seconds": [
-        5.522450399999798,
-        5.629853099999309
-      ],
-      "same_output": true
+        12.325859100001253,
+        9.43416900000011
+      ]
     },
     {
-      "output_lengths": "mixed",
-      "batch_size": 4,
-      "tokens_per_s": 17.530395891802005,
-      "speedup": 1.6881201095068397,
-      "useful_row_steps": 0.5714285714285714,
+      "slots": 8,
+      "batching": "continuous",
+      "tokens_per_s": 13.027529626332766,
+      "mean_latency_s": 4.391828106250159,
       "seconds": [
-        3.5556791000017256,
-        3.745924400000149
-      ],
-      "same_output": true
-    },
-    {
-      "output_lengths": "mixed",
-      "batch_size": 8,
-      "tokens_per_s": 26.39622088604704,
-      "speedup": 2.541870221742037,
-      "useful_row_steps": 0.5714285714285714,
-      "seconds": [
-        2.3166311999993923,
-        2.532547800001339
-      ],
-      "same_output": true
+        7.535361899999771,
+        7.202658700000029
+      ]
     }
   ]
 }

@@ -1,14 +1,16 @@
-from collections.abc import Iterator, Set
+from collections.abc import Iterator
 from dataclasses import dataclass
 
+from kvern.cache.kv_cache import KVCache
 from kvern.config import EngineConfig, SamplingParams
-from kvern.generation.generator import Generator
-from kvern.generation.result import GenerationResult
+from kvern.exceptions import InvalidRequestError
 from kvern.generation.stopping import FinishReason
 from kvern.models.executor import ModelExecutor
-from kvern.models.loader import eos_token_ids, load_model, load_tokenizer
+from kvern.models.loader import load_model, load_tokenizer
+from kvern.models.qwen import QwenModel
 from kvern.scheduler.batching import ContinuousBatcher
-from kvern.scheduler.request import validate_all
+from kvern.scheduler.request import Request
+from kvern.tokenizer.text_stream import TextStream
 from kvern.tokenizer.tokenizer import Tokenizer
 
 
@@ -18,38 +20,136 @@ class Completion:
     finish_reason: FinishReason
     prompt_tokens: int
     completion_tokens: int
-    ttft_s: float
+    cached_prompt_tokens: int
+    queue_s: float | None
+    ttft_s: float | None
     tpot_s: float | None
-    kv_cache_bytes: int
-    queue_s: float
+
+
+class Generation:
+    """A request together with the text it has produced so far."""
+
+    def __init__(self, batcher: ContinuousBatcher, tokenizer: Tokenizer, request: Request):
+        self.request = request
+        self.text = ""
+        self._batcher = batcher
+        self._stream = TextStream(tokenizer, request.params.stop)
+        self._decoded = 0  # How many tokens are part of `text` by now.
+        self._returned = 0  # How much of `text` has been returned by `read()`.
+        self._complete = False  # True once `text` can no longer grow.
+        self.done = False  # True once `read()` has returned the last of the text.
+
+    @property
+    def finish_reason(self) -> FinishReason | None:
+        # The token that completes a stop text may also be the last one allowed.
+        return "stop" if self._stream.stopped else self.request.finish_reason
+
+    def read(self) -> str:
+        """Return the text of tokens that arrived since the last call. Never waits."""
+        self._decode()
+        new = self.text[self._returned :]
+        self._returned = len(self.text)
+        self.done = self._complete
+        return new
+
+    def _decode(self) -> None:
+        """Bring `text` up to date with the tokens, and end the request at a stop text."""
+        while self._decoded < len(self.request.token_ids) and not self._stream.stopped:
+            self.text += self._stream.add(self.request.token_ids[self._decoded])
+            self._decoded += 1
+        if self._stream.stopped:
+            self._batcher.end(self.request, "stop")
+            self._complete = True
+        elif self.request.finished and not self._complete:
+            self.text += self._stream.finish()
+            self._complete = True
+
+    def completion(self) -> Completion:
+        """Summarise a finished generation, or raise the error that ended it."""
+        self._decode()
+        result = self.request.result()
+        return Completion(
+            text=self.text,
+            finish_reason=self.finish_reason,
+            prompt_tokens=len(self.request.prompt_ids),
+            completion_tokens=len(result.token_ids),
+            cached_prompt_tokens=result.cached_prompt_tokens,
+            queue_s=result.queue_s,
+            ttft_s=result.ttft_s,
+            tpot_s=result.tpot_s,
+        )
 
 
 class InferenceEngine:
-    """Text in, text out. Joins the tokenizer, the model and the generation loop."""
+    """Text in, text out. Owns the model, the KV cache and the running batch.
 
-    def __init__(self, model, tokenizer: Tokenizer, eos_token_ids: Set[int], config: EngineConfig):
+    Not thread-safe. The HTTP server gives it a thread of its own.
+    """
+
+    def __init__(self, model: QwenModel, tokenizer: Tokenizer, config: EngineConfig | None = None):
+        self.config = config = config or EngineConfig()
         self.model = model
         self.tokenizer = tokenizer
-        self.config = config
-        self.generator = Generator(ModelExecutor(model), eos_token_ids)
+        self.cache = KVCache.within_budget(
+            model.config,
+            config.cache.memory_budget_mb * 2**20,
+            config.cache.block_size,
+            model.dtype,
+            device=model.device,
+            prefix_caching=config.cache.prefix_caching,
+        )
+        self.batcher = ContinuousBatcher(
+            ModelExecutor(model), self.cache, model.config.eos_token_ids, config.scheduler
+        )
 
     @classmethod
     def from_config(cls, config: EngineConfig) -> "InferenceEngine":
-        model = load_model(config.model)
-        tokenizer = Tokenizer(load_tokenizer(config.model))
-        return cls(model, tokenizer, eos_token_ids(model), config)
+        return cls(load_model(config.model), Tokenizer(load_tokenizer(config.model)), config)
 
-    def _encode(self, prompt: str, chat: bool) -> list[int]:
+    def encode(self, prompt: str, chat: bool = True) -> list[int]:
         if chat:
             return self.tokenizer.encode_chat([{"role": "user", "content": prompt}])
         return self.tokenizer.encode(prompt)
 
+    def validate(self, prompt_ids: list[int], params: SamplingParams) -> None:
+        """Raise `InvalidRequestError` if this request could never run."""
+        Request(prompt_ids, params).validate(self.batcher.executor, self.cache)
+
+    def start(self, prompt_ids: list[int], params: SamplingParams | None = None) -> Generation:
+        """Queue a request. Something must call `batcher.step()` for it to make progress."""
+        request = self.batcher.submit(prompt_ids, params or self.config.generation)
+        return Generation(self.batcher, self.tokenizer, request)
+
+    def stream(
+        self, prompt: str, params: SamplingParams | None = None, chat: bool = True
+    ) -> Iterator[str]:
+        """Yield text as it is produced. Leaving the loop early cancels the request.
+
+        A bad request fails on the call itself. A good one is queued when reading starts, so
+        a stream that is never read takes up nothing.
+        """
+        prompt_ids, params = self.encode(prompt, chat), params or self.config.generation
+        self.validate(prompt_ids, params)
+        return self._stream(prompt_ids, params)
+
+    def _stream(self, prompt_ids: list[int], params: SamplingParams) -> Iterator[str]:
+        generation = self.start(prompt_ids, params)
+        try:
+            while not generation.done:
+                if text := generation.read():
+                    yield text
+                # While this was paused, another stream may have stepped it to its end.
+                if not generation.request.finished:
+                    self.batcher.step()
+            if generation.request.error is not None:
+                raise generation.request.error
+        finally:
+            self.batcher.end(generation.request)
+
     def generate(
         self, prompt: str, params: SamplingParams | None = None, chat: bool = True
     ) -> Completion:
-        prompt_ids = self._encode(prompt, chat)
-        result = self.generator.generate(prompt_ids, params or self.config.generation)
-        return self._completion(prompt_ids, result)
+        return self.generate_batch([prompt], params, chat)[0]
 
     def generate_batch(
         self,
@@ -57,7 +157,7 @@ class InferenceEngine:
         params: SamplingParams | list[SamplingParams] | None = None,
         chat: bool = True,
     ) -> list[Completion]:
-        """Run prompts with continuous batching, and return results in the order given.
+        """Run any number of prompts, and return the results in the order given.
 
         `params` is one setting for all of them, or one for each. At most
         `scheduler.max_active_requests` run at once, and the rest wait their turn.
@@ -65,45 +165,26 @@ class InferenceEngine:
         params = self.config.generation if params is None else params
         if isinstance(params, SamplingParams):
             params = [params] * len(prompts)
-        prompt_ids = [self._encode(prompt, chat) for prompt in prompts]
-        batcher = self.new_batcher()
-        validate_all(prompt_ids, params, batcher.executor)
-        requests = [batcher.submit(p, s) for p, s in zip(prompt_ids, params, strict=True)]
-        batcher.run()
-        return [self._completion(request.prompt_ids, request.result()) for request in requests]
+        if len(prompts) != len(params):
+            raise InvalidRequestError(
+                f"got {len(prompts)} prompts but {len(params)} parameter sets"
+            )
+        jobs = [(self.encode(p, chat), s) for p, s in zip(prompts, params, strict=True)]
+        for number, (prompt_ids, job_params) in enumerate(jobs, 1):
+            try:
+                self.validate(prompt_ids, job_params)
+            except InvalidRequestError as error:
+                raise InvalidRequestError(f"prompt {number} of {len(jobs)}: {error}") from None
 
-    def new_batcher(self) -> ContinuousBatcher:
-        """An empty running batch, for callers that submit requests over time."""
-        return ContinuousBatcher(
-            self.generator.executor,
-            self.generator.eos_token_ids,
-            self.config.scheduler.max_active_requests,
-        )
-
-    def _completion(self, prompt_ids: list[int], result: GenerationResult) -> Completion:
-        return Completion(
-            text=self.tokenizer.decode(result.token_ids),
-            finish_reason=result.finish_reason,
-            prompt_tokens=len(prompt_ids),
-            completion_tokens=len(result.token_ids),
-            ttft_s=result.ttft_s,
-            tpot_s=result.tpot_s,
-            kv_cache_bytes=result.kv_cache_bytes,
-            queue_s=result.queue_s,
-        )
-
-    def stream(
-        self, prompt: str, params: SamplingParams | None = None, chat: bool = True
-    ) -> Iterator[str]:
-        token_ids = self.generator.stream(
-            self._encode(prompt, chat), params or self.config.generation
-        )
-        return self._stream_text(token_ids)
-
-    def _stream_text(self, token_ids: Iterator[int]) -> Iterator[str]:
-        detokenizer = self.tokenizer.detokenizer()
-        for token_id in token_ids:
-            if text := detokenizer.add(token_id):
-                yield text
-        if text := detokenizer.finish():
-            yield text
+        generations: list[Generation] = []
+        try:
+            while len(generations) < len(jobs) or not all(g.done for g in generations):
+                while len(generations) < len(jobs) and not self.batcher.scheduler.queue_is_full:
+                    generations.append(self.start(*jobs[len(generations)]))
+                self.batcher.step()
+                for generation in generations:
+                    generation.read()
+            return [generation.completion() for generation in generations]
+        finally:
+            for generation in generations:
+                self.batcher.end(generation.request)

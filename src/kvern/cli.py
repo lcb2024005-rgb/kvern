@@ -18,6 +18,7 @@ def main() -> None:
     parser.add_argument("--top-p", type=float)
     parser.add_argument("--repetition-penalty", type=float)
     parser.add_argument("--seed", type=int)
+    parser.add_argument("--stop", action="append", help="end at this text; may be repeated")
     parser.add_argument("--raw", action="store_true", help="skip the chat template")
     args = parser.parse_args()
 

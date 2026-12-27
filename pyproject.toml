@@ -4,13 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kvern"
-version = "0.5.0"
-description = "A small LLM inference engine with its own generation loop, sampling and KV-cached decoding"
+version = "0.6.0"
+description = "A small LLM inference engine and server with a block-based KV cache and continuous batching"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "torch>=2.6",
     "transformers>=5.27",
+    "huggingface_hub",
     "safetensors",
     "numpy",
     "pydantic>=2",
@@ -28,6 +29,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = "-m 'not real_model'"
 markers = ["real_model: needs the downloaded Qwen weights (run with: pytest -m real_model)"]
 

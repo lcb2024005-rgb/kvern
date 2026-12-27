@@ -1,16 +1,14 @@
 import logging
+import traceback
 from collections.abc import Set
 from contextlib import contextmanager
 
-import torch
-import torch.nn.functional as F
-
-from kvern.cache.batch_cache import append_rows, keep_rows
-from kvern.cache.kv_cache import cache_size_bytes
-from kvern.config import SamplingParams
-from kvern.generation.padding import pad_left, position_ids
+from kvern.cache.kv_cache import KVCache
+from kvern.config import SamplingParams, SchedulerConfig
+from kvern.exceptions import NumericalError
+from kvern.generation.stopping import FinishReason
 from kvern.models.executor import ModelExecutor
-from kvern.scheduler.request import Request, validate
+from kvern.scheduler.request import Request
 from kvern.scheduler.scheduler import Scheduler
 
 logger = logging.getLogger(__name__)
@@ -23,25 +21,43 @@ class ContinuousBatcher:
     thread-safe: one thread must make all the calls.
     """
 
-    def __init__(self, executor: ModelExecutor, eos_token_ids: Set[int], max_active_requests: int):
+    def __init__(
+        self,
+        executor: ModelExecutor,
+        cache: KVCache,
+        eos_token_ids: Set[int] = frozenset(),
+        config: SchedulerConfig | None = None,
+    ):
         self.executor = executor
+        self.cache = cache
         self.eos_token_ids = eos_token_ids
-        self.scheduler = Scheduler(max_active_requests)
-        # One row for each request in `rows`, in the same order.
-        self.rows: list[Request] = []
-        self.cache = None
-        self.mask: torch.Tensor | None = None  # 1 for real cached tokens, 0 for padding.
+        self.config = config or SchedulerConfig()
+        self.scheduler = Scheduler(self.config, cache)
 
     @property
     def has_work(self) -> bool:
         return self.scheduler.has_work
 
     def submit(self, prompt_ids: list[int], params: SamplingParams) -> Request:
-        prompt_ids = list(prompt_ids)
-        validate(prompt_ids, params, self.executor)
+        """Queue a request. Raises if it could never run, or if the queue is full."""
         request = Request(prompt_ids, params)
+        request.validate(self.executor, self.cache)
         self.scheduler.submit(request)
         return request
+
+    def end(self, request: Request, reason: FinishReason = "cancelled") -> None:
+        """End a waiting or running request early, and free its memory at once."""
+        if not request.finished:
+            request.finish_reason = reason
+            self.scheduler.release_finished()
+
+    def fail_all(self, error: Exception) -> list[Request]:
+        """End everything after an error that `step()` could not contain."""
+        requests = self.scheduler.running + self.scheduler.waiting
+        for request in requests:
+            request.fail(error)
+        self.scheduler.release_finished()
+        return requests
 
     def run(self) -> None:
         """Step until every submitted request has finished."""
@@ -49,75 +65,56 @@ class ContinuousBatcher:
             self.step()
 
     def step(self) -> list[Request]:
-        """Give every running request one more token, and return those requests.
+        """Make one round of progress, and return the requests that got a token or ended.
 
-        Requests that were already running decode. Newly admitted ones get a prefill of their
-        own, which produces their first token, and then join the batch.
+        Every request that is already producing tokens gets one more. After that, prompts are
+        computed, but only `max_prefill_tokens` of them, so that a long prompt slows the
+        others down a little for a few steps and does not stop them.
 
         A failure does not raise. It ends the requests it affected, with `finish_reason`
         "error", and everything else carries on.
         """
-        admitted = self.scheduler.admit()
-        stepped = self.rows + admitted
-        if self.rows:
-            self._decode()
-        if admitted:
-            self._prefill(admitted)
-        self.scheduler.release([request for request in stepped if request.finished])
-        if self.rows:
-            row_bytes = cache_size_bytes(self.cache) // len(self.rows)
-            for request in self.rows:
-                request.kv_cache_bytes = row_bytes
-        return stepped
+        self.scheduler.admit()
+        decoding = [r for r in self.scheduler.running if r.token_ids]
+        prefilling = [r for r in self.scheduler.running if not r.token_ids]
+        if decoding:
+            self._advance(decoding, [r.token_ids[-1:] for r in decoding])
+        if prefilling:
+            chunks = self._prompt_chunks(prefilling)
+            prefilling = prefilling[: len(chunks)]
+            self._advance(prefilling, chunks)
+        self.scheduler.release_finished()
+        return decoding + [r for r in prefilling if r.token_ids or r.finished]
 
-    def _decode(self) -> None:
-        rows, cache, mask = self.rows, self.cache, self.mask
-        # Let go of the batch first. If the model fails part-way through, some layers of the
-        # cache have grown and others have not, so it must not be used again.
-        self.rows, self.cache, self.mask = [], None, None
-        with _failing(rows):
-            tokens = torch.tensor([[request.token_ids[-1]] for request in rows])
-            mask = F.pad(mask, (0, 1), value=1)
-            cache = self._forward(rows, tokens, mask, cache)
-            self.rows, self.cache, self.mask = _drop_finished(rows, cache, mask)
+    def _prompt_chunks(self, requests: list[Request]) -> list[list[int]]:
+        """Pick the next piece of prompt for as many requests, in order, as the budget allows.
 
-    def _prefill(self, requests: list[Request]) -> None:
+        Rows are padded to the longest, and padding costs as much as real tokens do. So the
+        budget limits rows x longest row.
+        """
+        budget = self.config.max_prefill_tokens
+        chunks = [requests[0].prompt_ids[requests[0].sequence.length :][:budget]]
+        for request in requests[1:]:
+            rest = request.prompt_ids[request.sequence.length :]
+            longest = max(len(rest), *map(len, chunks))
+            if longest * (len(chunks) + 1) > budget:
+                break
+            chunks.append(rest)
+        return chunks
+
+    def _advance(self, requests: list[Request], token_ids: list[list[int]]) -> None:
+        """Feed new tokens to the model, and give a next token to all that are ready for one."""
         with _failing(requests):
-            tokens, mask = pad_left([request.prompt_ids for request in requests])
-            if mask is None:
-                mask = torch.ones_like(tokens)
-            cache = self._forward(requests, tokens, mask, None)
-            rows, cache, mask = _drop_finished(requests, cache, mask)
-        if rows := [request for request in requests if not request.finished]:
-            self._join(rows, cache, mask)
-
-    def _join(self, rows: list[Request], cache, mask: torch.Tensor) -> None:
-        if not self.rows:
-            self.rows, self.cache, self.mask = rows, cache, mask
-            return
-        everyone = self.rows + rows
-        with _failing(everyone):
-            append_rows(self.cache, cache)
-            width = max(self.mask.shape[1], mask.shape[1])
-            self.mask = torch.cat([F.pad(m, (width - m.shape[1], 0)) for m in (self.mask, mask)])
-            self.rows = everyone
-        if everyone[0].finished:
-            self.rows, self.cache, self.mask = [], None, None
-
-    def _forward(self, requests: list[Request], tokens, mask, cache):
-        """Run the model, hand each request its next token, and return the updated cache."""
-        logits, cache = self.executor.forward(
-            tokens,
-            cache,
-            attention_mask=mask,
-            position_ids=position_ids(mask)[:, -tokens.shape[1] :],
-        )
-        row_bytes = cache_size_bytes(cache) // len(requests)
-        for i, request in enumerate(requests):
-            request.kv_cache_bytes = row_bytes
-            with _failing([request]):
-                request.accept(logits[i : i + 1], self.eos_token_ids)
-        return cache
+            logits = self.executor.run(token_ids, self.cache, [r.sequence for r in requests])
+            for i, request in enumerate(requests):
+                with _failing([request]):
+                    # Checked for every piece of a prompt, not only the last, which is the one
+                    # that is sampled from.
+                    if not logits[i].isfinite().all():
+                        raise NumericalError("the model produced NaN or infinite numbers")
+                    everything = len(request.prompt_ids) + len(request.token_ids)
+                    if request.sequence.length == everything:  # Otherwise more prompt is left.
+                        request.accept(logits[i : i + 1], self.eos_token_ids)
 
 
 @contextmanager
@@ -126,20 +123,9 @@ def _failing(requests: list[Request]):
     try:
         yield
     except Exception as error:
-        logger.exception("%d request(s) failed", len(requests))
+        # As plain text: a log record with the exception itself would keep the tensors of the
+        # failed call in memory for as long as some handler holds on to the record.
+        logger.error("%d request(s) failed\n%s", len(requests), traceback.format_exc())
         for request in requests:
             if not request.finished:
                 request.fail(error)
-
-
-def _drop_finished(requests: list[Request], cache, mask):
-    """Remove finished rows, and any leading columns that are now padding in every row."""
-    keep = [i for i, request in enumerate(requests) if not request.finished]
-    if len(keep) == len(requests):
-        return requests, cache, mask
-    if not keep:
-        return [], None, None
-    mask = mask[keep]
-    first_column = mask.shape[1] - int(mask.sum(dim=1).max())
-    keep_rows(cache, keep, first_column)
-    return [requests[i] for i in keep], cache, mask[:, first_column:]

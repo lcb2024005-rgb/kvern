@@ -5,59 +5,50 @@
   "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
   "threads": 12,
   "torch": "2.16.0+cpu",
-  "new_tokens": 6,
   "repeats": 2,
+  "new_tokens": 6,
   "rows": [
     {
       "prompt_tokens": 32,
       "uncached": {
-        "ttft_ms": 211.54540000043198,
-        "tpot_ms": 208.18485000017972,
-        "decode_tokens_per_s": 4.803423495989918,
-        "kv_cache_mib": 0.0
+        "ttft_ms": 258.27085000037187,
+        "tpot_ms": 292.4867500005348,
+        "decode_tokens_per_s": 3.4189582946857304
       },
       "cached": {
-        "ttft_ms": 222.4708499988992,
-        "tpot_ms": 97.63815000042086,
-        "decode_tokens_per_s": 10.241898274349621,
-        "kv_cache_mib": 0.8671875
+        "ttft_ms": 351.1189999990165,
+        "tpot_ms": 125.77985000098124,
+        "decode_tokens_per_s": 7.950399050342314
       },
-      "same_output": true,
-      "decode_speedup": 2.132208055962576
+      "decode_speedup": 2.325386379441962
     },
     {
       "prompt_tokens": 128,
       "uncached": {
-        "ttft_ms": 537.2580500006734,
-        "tpot_ms": 571.1590000000797,
-        "decode_tokens_per_s": 1.7508259521426792,
-        "kv_cache_mib": 0.0
+        "ttft_ms": 909.0845000000627,
+        "tpot_ms": 924.6788999989803,
+        "decode_tokens_per_s": 1.0814564926279844
       },
       "cached": {
-        "ttft_ms": 563.2141500000216,
-        "tpot_ms": 90.42039999985718,
-        "decode_tokens_per_s": 11.059451185811824,
-        "kv_cache_mib": 3.1171875
+        "ttft_ms": 884.348300000056,
+        "tpot_ms": 126.6240499999185,
+        "decode_tokens_per_s": 7.897393899505218
       },
-      "same_output": true,
-      "decode_speedup": 6.316705079837977
+      "decode_speedup": 7.302553503853143
     },
     {
       "prompt_tokens": 512,
       "uncached": {
-        "ttft_ms": 2237.7886499998567,
-        "tpot_ms": 2184.91559999984,
-        "decode_tokens_per_s": 0.45768358283499516,
-        "kv_cache_mib": 0.0
+        "ttft_ms": 3110.4646499998125,
+        "tpot_ms": 2989.4086499998593,
+        "decode_tokens_per_s": 0.33451431941231824
       },
       "cached": {
-        "ttft_ms": 2173.4396000001652,
-        "tpot_ms": 96.55014999952982,
-        "decode_tokens_per_s": 10.357311718364702,
-        "kv_cache_mib": 12.1171875
+        "ttft_ms": 3063.8157999992472,
+        "tpot_ms": 132.71139999960724,
+        "decode_tokens_per_s": 7.535147696452298
       },
-      "same_output": true,
-      "decode_speedup": 22.62985194751619
+      "decode_speedup": 22.525635702801015
     }
   ]
 }

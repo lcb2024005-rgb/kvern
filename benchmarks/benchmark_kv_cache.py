@@ -1,20 +1,13 @@
-"""Compare cached and uncached greedy decoding at several prompt lengths.
+"""Compare decoding with and without a KV cache at several prompt lengths.
 
 python benchmarks/benchmark_kv_cache.py --output results/kv_cache_cpu.json
 """
 
-import argparse
-import json
-import platform
-from pathlib import Path
 from statistics import median
 
-import torch
+from common import greedy, load_engine, make_prompts, parser, save
 
-from kvern.config import EngineConfig, SamplingParams
-from kvern.engine import InferenceEngine
-
-FILLER = "The river turned the mill, and the mill turned grain into flour for the village. "
+from kvern.generation.generator import StaticGenerator
 
 
 def summarize(runs):
@@ -23,77 +16,42 @@ def summarize(runs):
         "ttft_ms": 1000 * median(run.ttft_s for run in runs),
         "tpot_ms": 1000 * tpot,
         "decode_tokens_per_s": 1 / tpot,
-        "kv_cache_mib": runs[0].kv_cache_bytes / 2**20,
     }
 
 
-def compare(engine, prompt_ids, new_tokens, repeats):
-    """Alternate the two modes, so a change in machine speed affects both equally."""
-    params = SamplingParams(temperature=0, max_new_tokens=new_tokens)
-    runs = {False: [], True: []}
-    for _ in range(repeats):
-        for use_cache in (False, True):
-            runs[use_cache].append(engine.generator.generate(prompt_ids, params, use_cache))
-    same_output = runs[False][0].token_ids == runs[True][0].token_ids
-    return summarize(runs[False]), summarize(runs[True]), same_output
-
-
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config")
-    parser.add_argument("--prompt-lengths", type=int, nargs="+", default=[32, 128, 512])
-    parser.add_argument("--new-tokens", type=int, default=6)
-    parser.add_argument("--repeats", type=int, default=2)
-    parser.add_argument("--output", type=Path)
-    args = parser.parse_args()
+    options = parser(__doc__)
+    options.add_argument("--prompt-lengths", type=int, nargs="+", default=[32, 128, 512])
+    options.add_argument("--new-tokens", type=int, default=6)
+    args = options.parse_args()
+    engine = load_engine(args)
+    generator = StaticGenerator(engine.batcher.executor)
 
-    config = EngineConfig.from_yaml(args.config) if args.config else EngineConfig()
-    engine = InferenceEngine.from_config(config)
-    # A fixed number of steps keeps runs comparable, so end tokens are ignored.
-    engine.generator.eos_token_ids = set()
-    text_ids = engine.tokenizer.encode(FILLER * (max(args.prompt_lengths) // 8))
-    engine.generator.generate(text_ids[:32], SamplingParams(temperature=0, max_new_tokens=8))
-
-    print("| Prompt | Cache | TTFT ms | TPOT ms | Decode tok/s | KV cache MiB | Decode speedup |")
-    print("|---:|---|---:|---:|---:|---:|---:|")
+    print("| Prompt | Cache | TTFT ms | TPOT ms | Decode tok/s | Decode speedup |")
+    print("|---:|---|---:|---:|---:|---:|")
     rows = []
     for length in args.prompt_lengths:
-        prompt_ids = text_ids[:length]
-        assert len(prompt_ids) == length, "filler text is too short for this prompt length"
-        off, on, same = compare(engine, prompt_ids, args.new_tokens, args.repeats)
+        [prompt] = make_prompts(engine, 1, length)
+        runs = {False: [], True: []}
+        for _ in range(args.repeats):
+            # Alternate, so a change in machine speed affects both equally.
+            for use_cache in (False, True):
+                runs[use_cache].append(
+                    generator.generate(prompt, greedy(args.new_tokens), use_cache)
+                )
+        assert runs[False][0].token_ids == runs[True][0].token_ids, "the cache changed the output"
+        off, on = summarize(runs[False]), summarize(runs[True])
         speedup = off["tpot_ms"] / on["tpot_ms"]
         rows.append(
-            {
-                "prompt_tokens": length,
-                "uncached": off,
-                "cached": on,
-                "same_output": same,
-                "decode_speedup": speedup,
-            }
+            {"prompt_tokens": length, "uncached": off, "cached": on, "decode_speedup": speedup}
         )
-        for name, row, gain in (("off", off, "1.0x"), ("on", on, f"{speedup:.1f}x")):
+        for name, row, gain in (("off", off, 1), ("on", on, speedup)):
             print(
-                f"| {length} | {name} | {row['ttft_ms']:.0f} | {row['tpot_ms']:.0f} | "
-                f"{row['decode_tokens_per_s']:.1f} | {row['kv_cache_mib']:.1f} | {gain} |",
+                f"| {length} | {name} | {row['ttft_ms']:.0f} | {row['tpot_ms']:.0f} "
+                f"| {row['decode_tokens_per_s']:.1f} | {gain:.1f}x |",
                 flush=True,
             )
-        if not same:
-            print(f"WARNING: cached and uncached output differ at prompt length {length}")
-
-    if args.output:
-        report = {
-            "model": config.model.name,
-            "device": str(engine.model.device),
-            "dtype": str(engine.model.dtype),
-            "processor": platform.processor(),
-            "threads": torch.get_num_threads(),
-            "torch": torch.__version__,
-            "new_tokens": args.new_tokens,
-            "repeats": args.repeats,
-            "rows": rows,
-        }
-        args.output.parent.mkdir(parents=True, exist_ok=True)
-        args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    save(args, engine, new_tokens=args.new_tokens, rows=rows)
 
 
 if __name__ == "__main__":

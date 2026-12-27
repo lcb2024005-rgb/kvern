@@ -1,0 +1,52 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 12,
+  "torch": "2.16.0+cpu",
+  "repeats": 3,
+  "prompt_tokens": 64,
+  "rows": [
+    {
+      "workload": "one request",
+      "tokens_per_s": {
+        "huggingface": 6.024574238317008,
+        "kvern": 5.980532022644017
+      },
+      "ratio": 0.9926895720874551,
+      "seconds": {
+        "huggingface": [
+          4.88873600000079,
+          3.9836840000007214,
+          3.653420599999663
+        ],
+        "kvern": [
+          7.2207500000004075,
+          4.01302090000172,
+          3.998632099999668
+        ]
+      }
+    },
+    {
+      "workload": "four requests",
+      "tokens_per_s": {
+        "huggingface": 9.030772628655358,
+        "kvern": 8.751675325914414
+      },
+      "ratio": 0.9690948588545629,
+      "seconds": {
+        "huggingface": [
+          6.292538699999568,
+          6.643949799999973,
+          7.915797999999995
+        ],
+        "kvern": [
+          6.855830200000128,
+          6.586852800000997,
+          7.372470700000122
+        ]
+      }
+    }
+  ]
+}

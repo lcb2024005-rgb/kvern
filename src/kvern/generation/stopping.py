@@ -1,7 +1,7 @@
 from collections.abc import Set
 from typing import Literal
 
-FinishReason = Literal["stop", "length", "error"]
+FinishReason = Literal["stop", "length", "cancelled", "error"]
 
 
 def finish_reason(

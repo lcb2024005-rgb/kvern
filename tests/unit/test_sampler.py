@@ -57,3 +57,21 @@ def test_repetition_penalty_changes_the_greedy_choice():
 def test_invalid_parameters_are_rejected(bad):
     with pytest.raises(ValidationError):
         SamplingParams(**bad)
+
+
+def test_top_p_limits_which_tokens_can_be_drawn():
+    logits = torch.tensor([[0.1, 0.6, 0.3]]).log().expand(500, 3)
+    sampler = Sampler(SamplingParams(temperature=1.0, top_k=0, top_p=0.8, seed=0))
+    assert set(sampler.sample(logits, HISTORY.expand(500, 1)).tolist()) == {1, 2}
+
+
+def test_temperature_sharpens_or_flattens_the_choice():
+    logits = torch.tensor([[1.0, 0.0]]).expand(20_000, 2)
+
+    def share_of_best(temperature):
+        params = SamplingParams(temperature=temperature, top_k=0, top_p=1.0, seed=0)
+        picks = Sampler(params).sample(logits, HISTORY.expand(20_000, 1))
+        return (picks == 0).float().mean().item()
+
+    assert share_of_best(0.5) == pytest.approx(0.881, abs=0.02)  # e^2 / (e^2 + 1)
+    assert share_of_best(2.0) == pytest.approx(0.622, abs=0.02)  # e^0.5 / (e^0.5 + 1)

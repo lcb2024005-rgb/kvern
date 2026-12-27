@@ -2,9 +2,13 @@
 
 import pytest
 import torch
+from helpers import drain, greedy
+from transformers import AutoModelForCausalLM
 
-from kvern.config import EngineConfig, SamplingParams
+from kvern.config import EngineConfig
 from kvern.engine import InferenceEngine
+from kvern.generation.generator import StaticGenerator
+from kvern.models.loader import model_folder
 
 pytestmark = pytest.mark.real_model
 
@@ -20,47 +24,51 @@ def engine():
     return InferenceEngine.from_config(EngineConfig())
 
 
-@pytest.mark.parametrize("prompt", PROMPTS)
-def test_greedy_output_matches_hugging_face(engine, prompt):
-    ids = engine.tokenizer.encode_chat([{"role": "user", "content": prompt}])
-    reference = engine.model.generate(
-        torch.tensor([ids], device=engine.model.device),
-        attention_mask=torch.ones(1, len(ids), dtype=torch.long, device=engine.model.device),
-        max_new_tokens=48,
-        do_sample=False,
-        # Qwen ships sampling defaults, including a repetition penalty. Turn them off.
-        repetition_penalty=1.0,
-        temperature=None,
-        top_p=None,
-        top_k=None,
-    )[0, len(ids) :].tolist()
-    params = SamplingParams(temperature=0, max_new_tokens=48)
-    assert engine.generator.generate(ids, params, use_cache=True).token_ids == reference
-    assert engine.generator.generate(ids, params, use_cache=False).token_ids == reference
+@pytest.fixture(scope="module")
+def reference(engine):
+    folder = model_folder(engine.config.model)
+    return AutoModelForCausalLM.from_pretrained(folder, dtype=torch.float32).eval()
+
+
+def test_logits_and_greedy_output_match_hugging_face(engine, reference):
+    for prompt in PROMPTS:
+        ids = engine.encode(prompt)
+        with torch.inference_mode():
+            output = reference.generate(
+                torch.tensor([ids]),
+                attention_mask=torch.ones(1, len(ids), dtype=torch.long),
+                max_new_tokens=32,
+                do_sample=False,
+                # Qwen ships sampling defaults, including a repetition penalty. Turn them off.
+                repetition_penalty=1.0,
+                temperature=None,
+                top_p=None,
+                top_k=None,
+            )
+            expected = reference(output).logits
+        generated = output[0, len(ids) :].tolist()
+        torch.testing.assert_close(engine.model(output), expected, atol=2e-3, rtol=1e-3)
+        request = engine.batcher.submit(ids, greedy(32))
+        drain(engine.batcher)
+        assert request.token_ids == generated
+
+
+def test_joining_a_running_batch_does_not_change_the_output(engine):
+    ids = [engine.encode(prompt) for prompt in PROMPTS]
+    limits = [6, 16, 12]
+    requests = [engine.batcher.submit(ids[0], greedy(limits[0]))]
+    engine.batcher.step()
+    requests += [
+        engine.batcher.submit(i, greedy(n)) for i, n in zip(ids[1:], limits[1:], strict=True)
+    ]
+    drain(engine.batcher)
+    static = StaticGenerator(engine.batcher.executor, engine.model.config.eos_token_ids)
+    alone = [static.generate(i, greedy(n)).token_ids for i, n in zip(ids, limits, strict=True)]
+    assert [r.token_ids for r in requests] == alone
+    assert all(r.cached_prompt_tokens for r in requests[1:])  # They share the system prompt.
 
 
 def test_answers_a_simple_question_and_stops(engine):
-    out = engine.generate(PROMPTS[0], SamplingParams(temperature=0, max_new_tokens=64))
+    out = engine.generate(PROMPTS[0], greedy(64))
     assert "Paris" in out.text
     assert out.finish_reason == "stop"
-
-
-def test_batched_output_matches_each_prompt_alone(engine):
-    ids = [engine.tokenizer.encode_chat([{"role": "user", "content": p}]) for p in PROMPTS]
-    params = [SamplingParams(temperature=0, max_new_tokens=n) for n in (8, 24, 16)]
-    batched = engine.generator.generate_batch(ids, params)
-    alone = [engine.generator.generate(i, p) for i, p in zip(ids, params, strict=True)]
-    assert [r.token_ids for r in batched] == [r.token_ids for r in alone]
-
-
-def test_continuous_output_matches_each_prompt_alone(engine):
-    ids = [engine.tokenizer.encode_chat([{"role": "user", "content": p}]) for p in PROMPTS]
-    params = [SamplingParams(temperature=0, max_new_tokens=n) for n in (6, 20, 14)]
-    batcher = engine.new_batcher()
-    batcher.scheduler.max_active_requests = 2
-    requests = [batcher.submit(ids[0], params[0]), batcher.submit(ids[1], params[1])]
-    batcher.step()
-    requests.append(batcher.submit(ids[2], params[2]))  # Arrives while the others run.
-    batcher.run()
-    alone = [engine.generator.generate(i, p) for i, p in zip(ids, params, strict=True)]
-    assert [r.token_ids for r in requests] == [r.token_ids for r in alone]

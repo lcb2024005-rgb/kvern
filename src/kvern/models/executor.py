@@ -1,46 +1,54 @@
 import torch
 
+from kvern.cache.kv_cache import KVCache, Sequence
+from kvern.models.qwen import QwenModel
+
 
 class ModelExecutor:
-    """Runs forward passes and returns only the logits needed to choose the next token."""
+    """Turns lists of tokens into one model call, and returns the logits of each last token."""
 
-    def __init__(self, model):
+    def __init__(self, model: QwenModel):
         self.model = model
-
-    @property
-    def device(self) -> torch.device:
-        return self.model.device
-
-    @property
-    def max_context(self) -> int:
-        return self.model.config.max_position_embeddings
 
     @property
     def vocab_size(self) -> int:
         return self.model.config.vocab_size
 
-    @torch.inference_mode()
-    def forward(
-        self,
-        input_ids: torch.Tensor,
-        cache=None,
-        use_cache: bool = True,
-        attention_mask: torch.Tensor | None = None,
-        position_ids: torch.Tensor | None = None,
-    ):
-        """Return `(logits, cache)`, where logits has shape [batch, vocab] for the last position.
+    @property
+    def max_context(self) -> int:
+        return self.model.config.max_context
 
-        With a cache, `input_ids` holds only the tokens that are not cached yet, and
-        `position_ids` matches it. `attention_mask` always covers cached and new tokens.
-        Both may be omitted when the batch has no padding.
+    def run(
+        self,
+        token_ids: list[list[int]],
+        cache: KVCache | None = None,
+        sequences: list[Sequence] | None = None,
+    ) -> torch.Tensor:
+        """Compute rows of new tokens together and return FP32 logits [rows, vocab] on the CPU.
+
+        With a cache, each row continues its sequence. The sequences only advance when the
+        whole call succeeds. A row with NaN or infinite numbers anywhere gets NaN for all its
+        logits, and its sequence does not advance, so nobody can reuse what it stored.
         """
-        output = self.model(
-            input_ids=input_ids.to(self.device),
-            attention_mask=None if attention_mask is None else attention_mask.to(self.device),
-            position_ids=None if position_ids is None else position_ids.to(self.device),
-            cache=cache,
-            use_cache=use_cache,
-            # Projecting every prompt position onto the vocabulary would be wasted work.
-            logits_to_keep=1,
+        lengths = [len(row) for row in token_ids]
+        width, device = max(lengths), self.model.device
+        tokens = torch.tensor([row + [0] * (width - len(row)) for row in token_ids])
+        starts = torch.tensor([s.length for s in sequences] if cache else [0] * len(lengths))
+        positions = starts[:, None] + torch.arange(width)
+        view = cache.view(sequences, lengths) if cache else None
+        logits = self.model(
+            tokens.to(device),
+            # Padding may run past the last position the model knows. It is ignored anyway.
+            positions.clamp(max=self.max_context - 1).to(device),
+            last=torch.tensor(lengths, device=device) - 1,
+            cache=view,
         )
-        return output.logits[:, -1, :], output.cache if use_cache else None
+        # Copying also waits for the GPU, so errors surface here and not after `advance`.
+        logits = logits.float().cpu()
+        damaged = ~logits.isfinite().all(dim=1)
+        if cache:
+            damaged |= view.damaged_rows().cpu()
+            for sequence, row, bad in zip(sequences, token_ids, damaged.tolist(), strict=True):
+                if not bad:
+                    sequence.advance(row)
+        return logits.masked_fill(damaged[:, None], float("nan"))

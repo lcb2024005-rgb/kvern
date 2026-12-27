@@ -1,0 +1,23 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 12,
+  "torch": "2.16.0+cpu",
+  "repeats": 2,
+  "shared_tokens": 512,
+  "own_tokens": 16,
+  "rows": [
+    {
+      "prefix_reuse": false,
+      "computed_tokens": 528,
+      "ttft_ms": 4485.908149998977
+    },
+    {
+      "prefix_reuse": true,
+      "computed_tokens": 16,
+      "ttft_ms": 282.5507999996262
+    }
+  ]
+}
