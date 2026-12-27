@@ -6,7 +6,7 @@ import torch
 
 from kvern.cache.kv_cache import KVCache, Sequence
 from kvern.config import SamplingParams
-from kvern.exceptions import InvalidRequestError
+from kvern.exceptions import InvalidRequestError, clear_tracebacks
 from kvern.generation.result import GenerationResult
 from kvern.generation.sampler import Sampler
 from kvern.generation.stopping import FinishReason, finish_reason
@@ -83,14 +83,7 @@ class Request:
         )
 
     def fail(self, error: Exception) -> None:
-        # Tracebacks keep every local variable of the failed call alive, including large
-        # tensors, for as long as someone holds on to this request.
-        cleared = []
-        cause: BaseException | None = error
-        while cause is not None and cause not in cleared:
-            cause.__traceback__ = None
-            cleared.append(cause)
-            cause = cause.__cause__ or cause.__context__
+        clear_tracebacks(error)
         self.error = error
         self.finish_reason = "error"
 

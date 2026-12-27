@@ -10,14 +10,15 @@ import logging
 import threading
 from collections import deque
 from collections.abc import Callable
+from dataclasses import dataclass
 from time import perf_counter
 from typing import Literal
 from uuid import uuid4
 
 from kvern.api.metrics import Metrics
 from kvern.config import SamplingParams
-from kvern.engine import Completion, Generation, InferenceEngine
-from kvern.exceptions import KvernError, QueueFullError
+from kvern.engine import Generation, InferenceEngine
+from kvern.exceptions import KvernError, QueueFullError, clear_tracebacks
 
 logger = logging.getLogger(__name__)
 
@@ -29,8 +30,25 @@ class NotReadyError(KvernError):
     """The model is still loading, failed to load, or the server is shutting down."""
 
 
+@dataclass(frozen=True)
+class JobView:
+    """How a job is doing, in a few numbers."""
+
+    status: JobStatus
+    prompt_tokens: int
+    completion_tokens: int = 0
+    cached_prompt_tokens: int = 0
+    queue_s: float | None = None
+    ttft_s: float | None = None
+    tpot_s: float | None = None
+
+
 class Job:
-    """One request on its way through the server."""
+    """One request on its way through the server.
+
+    Finished jobs can be looked up for a while. They keep only a `JobView` and the text that
+    their reader has not fetched yet. Prompt, tokens and tensors are let go at the end.
+    """
 
     def __init__(self, prompt_ids: list[int], params: SamplingParams):
         self.id = f"req_{uuid4().hex}"
@@ -40,28 +58,63 @@ class Job:
         self.generation: Generation | None = None
         self.error: Exception | None = None
         self.cancelled = False
-        self._ended = False
+        self._prompt_tokens = len(prompt_ids)
+        self._final: JobView | None = None
         self._loop = asyncio.get_running_loop()
         self._changed = asyncio.Event()
-        self._lock = threading.Lock()
+        self._lock = threading.Lock()  # Guards everything below, `_final` and `generation`.
         self._unread = ""
+        self._ended = False
+        self._abandoned = False
 
     @property
     def status(self) -> JobStatus:
-        if self.error is not None:
-            return "error"
-        if self.generation is None:
-            return "cancelled" if self.cancelled else "waiting"
-        if reason := self.generation.finish_reason:
-            return reason
-        return "waiting" if self.generation.request.admitted_at is None else "running"
+        return self.view().status
 
-    @property
-    def completion(self) -> Completion | None:
-        """Text, token counts and timing, once the job has ended normally."""
-        if self.generation is None or self.error is not None or not self._ended:
-            return None
-        return self.generation.completion()
+    def view(self) -> JobView:
+        """Describe the job. Safe to call from any thread, during its life and after."""
+        with self._lock:
+            return self._final or self._describe()
+
+    def _describe(self) -> JobView:
+        if self.generation is None:
+            waiting = "cancelled" if self.cancelled else "waiting"
+            return JobView("error" if self.error else waiting, self._prompt_tokens)
+        request = self.generation.request
+        if self.error is not None:
+            status = "error"
+        elif self.generation.finish_reason:
+            status = self.generation.finish_reason
+        else:
+            status = "waiting" if request.admitted_at is None else "running"
+        times, tpot_s = list(request.token_times), None
+        if len(times) > 1:
+            tpot_s = (times[-1] - times[0]) / (len(times) - 1)
+        return JobView(
+            status=status,
+            prompt_tokens=self._prompt_tokens,
+            completion_tokens=len(request.token_ids),
+            cached_prompt_tokens=request.cached_prompt_tokens,
+            queue_s=request.admitted_at - request.submitted_at if request.admitted_at else None,
+            ttft_s=times[0] - request.submitted_at if times else None,
+            tpot_s=tpot_s,
+        )
+
+    def finalize(self) -> JobView:
+        """Called by the worker at the end. Keep the numbers, and let go of everything else."""
+        with self._lock:
+            self._final = self._describe()
+            self.generation = None
+            self.prompt_ids = []
+        if self.error is not None:
+            clear_tracebacks(self.error)
+        return self._final
+
+    def abandon(self) -> None:
+        """Say that nobody will read the text any more."""
+        with self._lock:
+            self._abandoned = True
+            self._unread = ""
 
     def publish(self, text: str, ended: bool = False) -> None:
         """Called by the worker. Never waits for the reader.
@@ -71,7 +124,8 @@ class Job:
         `max_new_tokens`.
         """
         with self._lock:
-            self._unread += text
+            if not self._abandoned:
+                self._unread += text
             self._ended = self._ended or ended
         try:
             self._loop.call_soon_threadsafe(self._changed.set)
@@ -183,6 +237,11 @@ class EngineWorker:
             self._cancelled.append(job)
             self._news.notify()
 
+    def release(self, job: Job) -> None:
+        """Say that the client is gone or has everything. Ends the job if it still runs."""
+        job.abandon()
+        self.cancel(job)
+
     # --- The worker thread ---
 
     def _main(self) -> None:
@@ -247,7 +306,7 @@ class EngineWorker:
     def _finish(self, job: Job, text: str = "", error: Exception | None = None) -> None:
         """Record the end of a job, and then tell its reader."""
         job.error = job.error or error
-        self.metrics.job_ended(job)
+        self.metrics.job_ended(job, job.finalize())
         with self._news:
             self._finished.append(job.id)
             while len(self._finished) > REMEMBERED_JOBS:

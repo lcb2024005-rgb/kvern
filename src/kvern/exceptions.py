@@ -1,3 +1,17 @@
+def clear_tracebacks(error: BaseException) -> None:
+    """Forget where an error and its causes came from.
+
+    Tracebacks keep every local variable of the failed calls alive, including large tensors,
+    for as long as someone holds on to the error.
+    """
+    cleared = []
+    cause: BaseException | None = error
+    while cause is not None and cause not in cleared:
+        cause.__traceback__ = None
+        cleared.append(cause)
+        cause = cause.__cause__ or cause.__context__
+
+
 class KvernError(Exception):
     """Base class for every error Kvern raises on purpose."""
 

@@ -89,7 +89,7 @@ def create_app(
         if stream:
             return EventStream(
                 events(job),
-                on_close=lambda: worker.cancel(job),
+                on_close=lambda: worker.release(job),
                 send_timeout_s=config.server.send_timeout_s,
                 headers=headers,
             )
@@ -103,7 +103,7 @@ def create_app(
             return Response(status_code=499)  # Nobody will see it. The number is for the logs.
         finally:
             if not ended:
-                worker.cancel(job)
+                worker.release(job)
         if job.error is not None:
             status, error = _describe_failure(job.error)
             return JSONResponse({"error": error}, status, headers)
@@ -253,24 +253,21 @@ def create_app(
 
 
 def _usage(job: Job) -> dict:
-    request = job.generation.request if job.generation else None
-    prompt, completion = len(job.prompt_ids), len(request.token_ids) if request else 0
-    cached = request.cached_prompt_tokens if request else 0
+    view = job.view()
     return {
-        "prompt_tokens": prompt,
-        "completion_tokens": completion,
-        "total_tokens": prompt + completion,
-        "prompt_tokens_details": {"cached_tokens": cached},
+        "prompt_tokens": view.prompt_tokens,
+        "completion_tokens": view.completion_tokens,
+        "total_tokens": view.prompt_tokens + view.completion_tokens,
+        "prompt_tokens_details": {"cached_tokens": view.cached_prompt_tokens},
     }
 
 
 def _summary(job: Job) -> dict:
-    timing = {}
-    if done := job.completion:
-        for name in ("queue", "ttft", "tpot"):
-            seconds = getattr(done, f"{name}_s")
-            timing[f"{name}_ms"] = None if seconds is None else round(1000 * seconds, 2)
-    return {"finish_reason": job.status, "usage": _usage(job), "timing": timing}
+    view, timing = job.view(), {}
+    for name in ("queue", "ttft", "tpot"):
+        seconds = getattr(view, f"{name}_s")
+        timing[f"{name}_ms"] = None if seconds is None else round(1000 * seconds, 2)
+    return {"finish_reason": view.status, "usage": _usage(job), "timing": timing}
 
 
 def _describe_failure(error: Exception) -> tuple[int, dict]:

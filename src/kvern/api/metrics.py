@@ -9,7 +9,7 @@ from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, gene
 from kvern.scheduler.request import Request
 
 if TYPE_CHECKING:
-    from kvern.api.worker import EngineWorker, Job
+    from kvern.api.worker import EngineWorker, Job, JobView
 
 logger = logging.getLogger("kvern.requests")
 
@@ -98,24 +98,21 @@ class Metrics:
             self.prompt_tokens.inc(len(request.prompt_ids))
             self.cached_tokens.inc(request.cached_prompt_tokens)
 
-    def job_ended(self, job: "Job") -> None:
+    def job_ended(self, job: "Job", final: "JobView") -> None:
         """Count the request, and write one line about it. The line never contains its text."""
         seconds = perf_counter() - job.created_at
-        self.requests.labels(job.status).inc()
+        self.requests.labels(final.status).inc()
         self.duration.observe(seconds)
         fields = {
             "request_id": job.id,
-            "outcome": job.status,
+            "outcome": final.status,
             "duration_ms": round(1000 * seconds, 1),
-            "prompt_tokens": len(job.prompt_ids),
+            "prompt_tokens": final.prompt_tokens,
+            "completion_tokens": final.completion_tokens,
+            "cached_prompt_tokens": final.cached_prompt_tokens,
         }
-        if job.generation is not None:
-            request = job.generation.request
-            fields["completion_tokens"] = len(request.token_ids)
-            fields["cached_prompt_tokens"] = request.cached_prompt_tokens
-            if request.token_times:
-                wait = request.token_times[0] - request.submitted_at
-                fields["ttft_ms"] = round(1000 * wait, 1)
+        if final.ttft_s is not None:
+            fields["ttft_ms"] = round(1000 * final.ttft_s, 1)
         if job.error is not None:
             fields["error"] = f"{type(job.error).__name__}: {job.error}"
         logger.info("request ended", extra={"fields": fields})

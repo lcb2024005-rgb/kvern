@@ -1,6 +1,8 @@
 import asyncio
+import gc
 import json
 import threading
+import weakref
 
 import httpx
 import pytest
@@ -190,7 +192,7 @@ def test_a_client_that_leaves_a_stream_frees_its_slot(serve, path, body):
             job = client.worker.find(response.headers["x-request-id"])
         wait_for(lambda: job.status == "cancelled", 2)
         wait_for(lambda: is_idle(client), 2)
-        assert len(job.generation.request.token_ids) < 90
+        assert job.view().completion_tokens < 90
 
 
 def test_a_client_that_leaves_without_streaming_frees_its_slot(serve):
@@ -253,6 +255,63 @@ def test_running_requests_are_never_forgotten(serve, monkeypatch):
         # Now it is history too, and the most recent part of it.
         assert client.get(live).json()["status"] == "cancelled"
         assert client.get(f"/v1/requests/{ids[2]}").status_code == 404
+
+
+def test_history_keeps_numbers_but_not_prompts_tokens_or_text(serve, monkeypatch):
+    with serve(step_s=0.01) as client:
+        engine, kept = client.worker.engine, []
+        start = engine.start
+
+        def remember(*args):
+            generation = start(*args)
+            kept.extend([weakref.ref(generation), weakref.ref(generation.request)])
+            return generation
+
+        monkeypatch.setattr(engine, "start", remember)
+        done = client.post("/v1/generate", json=HELLO).json()
+        streamed = client.post("/v1/generate", json={**HELLO, "stream": True})
+        long = {**HELLO, "max_new_tokens": 100, "stream": True}
+        with client.stream("POST", "/v1/generate", json=long) as response:
+            response_text = response.iter_text()  # Dropping it would close the connection.
+            next(response_text)
+            gone = response.headers["x-request-id"]
+        wait_for(lambda: client.worker.find(gone).status == "cancelled")
+        engine.batcher.executor.fail = RuntimeError("broken")
+        failed = client.post("/v1/generate", json=HELLO).headers["x-request-id"]
+        wait_for(lambda: is_idle(client))
+        gc.collect()
+        assert len(kept) == 8
+        assert [ref() for ref in kept] == [None] * 8
+
+        ids = [done["id"], streamed.headers["x-request-id"], gone, failed]
+        shown = [client.get(f"/v1/requests/{i}").json() for i in ids]
+        assert [s["status"] for s in shown] == ["length", "length", "cancelled", "error"]
+        assert shown[0]["usage"] == done["usage"]
+        assert all(s["usage"]["prompt_tokens"] == 5 for s in shown)
+        for job in map(client.worker.find, ids):
+            assert (job.prompt_ids, job._unread) == ([], "")
+            assert job.error is None or job.error.__traceback__ is None
+        # Cancelling a finished request still changes nothing.
+        assert client.delete(f"/v1/requests/{ids[0]}").json()["status"] == "length"
+
+
+def test_text_waits_for_its_reader_even_if_somebody_cancels_the_finished_request(serve):
+    with serve() as client:
+        expected = client.post("/v1/generate", json=HELLO).json()["text"]
+        worker = client.worker
+        prompt_ids = worker.engine.encode("hello", chat=False)
+
+        async def read_late(meanwhile):
+            job = worker.submit(prompt_ids, worker.engine.config.generation)
+            while job.status != "length":
+                await asyncio.sleep(0.01)
+            meanwhile(job)
+            return await asyncio.wait_for(job.read(), 5)
+
+        assert asyncio.run(read_late(lambda job: None)) == (expected, True)
+        delete = asyncio.run(read_late(lambda job: client.delete(f"/v1/requests/{job.id}")))
+        assert delete == (expected, True)
+        assert asyncio.run(read_late(worker.release)) == ("", True)
 
 
 def test_overload_is_refused_at_once_and_ends_with_the_load(serve):

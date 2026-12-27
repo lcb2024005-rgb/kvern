@@ -69,7 +69,7 @@ The model never waits for a slow reader. Text collects on the server and arrives
 
 ## Cancelling
 
-Closing the connection cancels a request, whether it is running, waiting, streaming or not. Its slot and memory are free again before the next token. A request can also be cancelled by its id, which is in the `x-request-id` header. The last 1000 finished requests can still be looked up.
+Closing the connection cancels a request, whether it is running, waiting, streaming or not. Its slot and memory are free again before the next token. A request can also be cancelled by its id, which is in the `x-request-id` header. The last 1000 finished requests can still be looked up. Only their status and token counts are kept, not their text.
 
 ## Errors
 
