@@ -34,3 +34,11 @@ class InvalidRequestError(KvernError):
 
 class QueueFullError(KvernError):
     """Too many requests are waiting. The same request may succeed later."""
+
+
+class QueueTimeoutError(KvernError):
+    """The request waited too long to be started. It may succeed later."""
+
+
+class RequestTimeoutError(KvernError):
+    """The request took longer than a request may take."""

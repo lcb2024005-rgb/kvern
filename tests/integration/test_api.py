@@ -638,3 +638,84 @@ def test_the_api_description_can_be_built():
         "/v1/tokenize",
         "/v1/requests/{request_id}",
     } <= set(paths)
+
+
+# --- Time limits, stalls, priorities ---
+
+
+def test_requests_that_take_too_long_are_ended_with_a_reason(serve):
+    with serve(step_s=0.1, max_active_requests=1, max_queue_seconds=0.5) as client:
+
+        async def both():
+            async with httpx.AsyncClient(base_url=client.base_url, timeout=20) as many:
+                first = asyncio.create_task(
+                    many.post("/v1/generate", json={"prompt": "a", "max_new_tokens": 20})
+                )
+                await asyncio.sleep(0.2)
+                body = {"prompt": "b", "stream": True}
+                return await asyncio.gather(
+                    first,
+                    many.post("/v1/generate", json={"prompt": "b"}),
+                    many.post("/v1/generate", json=body),
+                )
+
+        first, waiting, streamed = asyncio.run(both())
+        assert first.json()["usage"]["completion_tokens"] == 20
+        assert waiting.status_code == 503
+        assert waiting.json()["error"]["type"] == "overloaded_error"
+        assert "waited longer than 0.5 s" in waiting.json()["error"]["message"]
+        assert '"code": 503' in streamed.text and streamed.text.endswith("data: [DONE]\n\n")
+        text = client.get("/metrics").text
+        assert 'kvern_requests_timed_out_total{limit="queue"} 2.0' in text
+        assert 'kvern_requests_timed_out_total{limit="total"} 0.0' in text
+        assert client.worker.stats()["kv_cache"]["used_blocks"] == 0
+
+
+def test_the_total_time_limit_ends_a_running_request(serve):
+    with serve(step_s=0.1, max_request_seconds=0.4) as client:
+        response = client.post("/v1/generate", json={"prompt": "a", "max_new_tokens": 50})
+        assert (response.status_code, response.json()["error"]["type"]) == (504, "timeout_error")
+        assert client.post("/v1/generate", json={"prompt": "a", "max_new_tokens": 1}).is_success
+
+
+def test_health_notices_an_engine_that_hangs(serve):
+    with serve(step_s=1.0, server={"stall_timeout_s": 0.3}) as client:
+        assert client.get("/health").status_code == 200
+        job = client.post  # The request runs in another thread, while this one looks at /health.
+        thread = threading.Thread(
+            target=job,
+            args=("/v1/generate",),
+            kwargs={"json": {"prompt": "a", "max_new_tokens": 1}},
+        )
+        thread.start()
+        wait_for(lambda: client.get("/health").status_code == 503)
+        assert client.get("/health").json() == {"status": "stalled"}
+        thread.join()
+        assert client.get("/health").status_code == 200
+
+
+def test_priority_needs_the_policy_that_uses_it(serve):
+    body = {"prompt": "a", "priority": -1, "max_new_tokens": 1}
+    with serve() as client:
+        response = client.post("/v1/generate", json=body)
+        assert response.status_code == 400
+        assert "policy priority" in response.json()["error"]["message"]
+    with serve(policy="priority") as client:
+        assert client.post("/v1/generate", json=body).is_success
+        assert client.post("/v1/generate", json=body | {"priority": 101}).status_code == 400
+
+
+def test_stats_and_metrics_describe_the_cache(serve):
+    prompt = {"prompt": "the same beginning, again", "chat_template": False}
+    with serve(step_s=0.05, reservation="incremental") as client:
+        client.post("/v1/generate", json=prompt | {"max_new_tokens": 1})
+        cache = client.get("/stats").json()["kv_cache"]
+        assert cache["reusable_blocks"] == 6  # 25 tokens, in blocks of four.
+        assert cache["shared_blocks"] == cache["fragmented_bytes"] == 0
+        with client.stream("POST", "/v1/generate", json=prompt | {"stream": True}):
+            with client.stream("POST", "/v1/generate", json=prompt | {"stream": True}):
+                wait_for(lambda: client.worker.stats()["kv_cache"]["shared_blocks"] == 6)
+                text = client.get("/metrics").text
+        assert "kvern_kv_cache_shared_blocks 6.0" in text
+        for name in ("kv_cache_evicted_blocks_total", "preemptions_total", "step_running_seconds"):
+            assert f"kvern_{name} " in text

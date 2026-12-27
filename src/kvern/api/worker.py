@@ -52,10 +52,11 @@ class Job:
     their reader has not fetched yet. Prompt, settings, tokens and tensors are let go at the end.
     """
 
-    def __init__(self, prompt_ids: list[int], params: SamplingParams):
+    def __init__(self, prompt_ids: list[int], params: SamplingParams, priority: int = 0):
         self.id = f"req_{uuid4().hex}"
         self.prompt_ids = prompt_ids
         self.params: SamplingParams | None = params
+        self.priority = priority
         self.created_at = perf_counter()
         self.generation: Generation | None = None
         self.error: Exception | None = None
@@ -169,6 +170,7 @@ class EngineWorker:
         self._jobs: dict[str, Job] = {}  # Every live job, and the most recent finished ones.
         self._finished: deque[str] = deque()
         self._active: list[Job] = []  # Used only by the worker thread.
+        self._step_began: float | None = None  # Set while the engine computes.
         self._thread = threading.Thread(target=self._main, name="kvern-engine", daemon=True)
 
     # --- Called from the event loop ---
@@ -190,23 +192,42 @@ class EngineWorker:
     def is_alive(self) -> bool:
         return self._thread.is_alive()
 
+    def step_seconds(self) -> float:
+        """How long the current step of the engine has been running. 0 between steps."""
+        began = self._step_began
+        return 0.0 if began is None else perf_counter() - began
+
     def stats(self) -> dict:
         """Numbers for people. They may be a moment out of step with each other."""
         if self.engine is None:
             return {"state": self.state}
         batcher, cache = self.engine.batcher, self.engine.cache
         used = cache.num_blocks - cache.available_blocks
+        # The worker thread may change these lists at any moment, so look at copies.
+        sequences = [r.sequence for r in list(batcher.scheduler.running)]
+        sizes = [(len(s.blocks), s.length) for s in sequences if s is not None]
+        reserved = sum(blocks - cache.blocks_for(length) for blocks, length in sizes)
+        partial = sum(cache.blocks_for(length) * cache.block_size - length for _, length in sizes)
         return {
             "state": self.state,
             "running_requests": len(batcher.scheduler.running),
             "waiting_requests": len(self._inbox) + len(batcher.scheduler.waiting),
             "max_active_requests": batcher.config.max_active_requests,
             "max_waiting_requests": self._max_waiting,
+            "preemptions": batcher.scheduler.preemptions,
+            "step_seconds": self.step_seconds(),
             "kv_cache": {
                 "used_blocks": used,
                 "total_blocks": cache.num_blocks,
                 "used_bytes": used * cache.block_bytes,
                 "total_bytes": cache.num_blocks * cache.block_bytes,
+                "bytes_per_token": cache.bytes_per_token,
+                "shared_blocks": cache.allocator.shared,
+                "reusable_blocks": cache.allocator.idle,
+                "evicted_blocks": cache.allocator.evictions,
+                # Two kinds of waste: blocks kept for later output, and unused ends of blocks.
+                "reserved_unused_bytes": max(0, reserved) * cache.block_bytes,
+                "fragmented_bytes": max(0, partial) * cache.bytes_per_token,
             },
             "gpu_memory": gpu_memory(self.engine.model.device),
         }
@@ -216,11 +237,11 @@ class EngineWorker:
             raise NotReadyError(f"the server is not ready: {self.state}")
         return self.engine
 
-    def submit(self, prompt_ids: list[int], params: SamplingParams) -> Job:
+    def submit(self, prompt_ids: list[int], params: SamplingParams, priority: int = 0) -> Job:
         """Queue a job. Raises at once if it could never run or if too many are waiting."""
         engine = self.ready_engine()
-        engine.validate(prompt_ids, params)
-        job = Job(prompt_ids, params)
+        engine.validate(prompt_ids, params, priority)
+        job = Job(prompt_ids, params, priority)
         with self._news:
             waiting = len(self._inbox) + len(engine.batcher.scheduler.waiting)
             if waiting >= self._max_waiting:
@@ -288,7 +309,7 @@ class EngineWorker:
                     self._finish(job)
                     continue
                 try:
-                    job.generation = self.engine.start(job.prompt_ids, job.params)
+                    job.generation = self.engine.start(job.prompt_ids, job.params, job.priority)
                     # Include the time it spent in the inbox.
                     job.generation.request.submitted_at = job.created_at
                     self._active.append(job)
@@ -302,7 +323,12 @@ class EngineWorker:
         return True
 
     def _step(self) -> None:
-        self.metrics.step_done(self.engine.batcher.step())
+        self._step_began = perf_counter()
+        try:
+            stepped = self.engine.batcher.step()
+        finally:
+            self._step_began = None
+        self.metrics.step_done(stepped)
         for job in list(self._active):
             text = job.generation.read()
             if job.generation.done:

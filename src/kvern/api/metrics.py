@@ -5,7 +5,9 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
+from prometheus_client.core import CounterMetricFamily
 
+from kvern.exceptions import QueueTimeoutError, RequestTimeoutError
 from kvern.scheduler.request import Request
 
 if TYPE_CHECKING:
@@ -33,6 +35,14 @@ class Metrics:
             "Requests refused because the queue was full",
             registry=registry,
         )
+        self.timed_out = Counter(
+            "kvern_requests_timed_out",
+            "Requests that hit a time limit",
+            ["limit"],
+            registry=registry,
+        )
+        for limit in ("queue", "total"):
+            self.timed_out.labels(limit)
         self.prompt_tokens = Counter(
             "kvern_prompt_tokens",
             "Prompt tokens of requests that produced output",
@@ -88,6 +98,28 @@ class Metrics:
         )
         gauge("kvern_kv_cache_used_bytes", "KV cache reserved", value("kv_cache", "used_bytes"))
         gauge("kvern_kv_cache_total_bytes", "KV cache size", value("kv_cache", "total_bytes"))
+        gauge(
+            "kvern_kv_cache_shared_blocks",
+            "Blocks in use twice",
+            value("kv_cache", "shared_blocks"),
+        )
+        gauge(
+            "kvern_kv_cache_reusable_blocks",
+            "Blocks without users that hold a known prefix",
+            value("kv_cache", "reusable_blocks"),
+        )
+        gauge(
+            "kvern_kv_cache_reserved_unused_bytes",
+            "Whole blocks reserved for output that has not been written",
+            value("kv_cache", "reserved_unused_bytes"),
+        )
+        gauge(
+            "kvern_kv_cache_fragmented_bytes",
+            "Unused ends of partly filled blocks",
+            value("kv_cache", "fragmented_bytes"),
+        )
+        gauge("kvern_step_running_seconds", "Age of the current engine step", worker.step_seconds)
+        self.registry.register(_Totals(worker))
         # All zero without a GPU.
         gauge(
             "kvern_gpu_memory_allocated_bytes",
@@ -124,6 +156,10 @@ class Metrics:
         """Count the request, and write one line about it. The line never contains its text."""
         seconds = perf_counter() - job.created_at
         self.requests.labels(final.status).inc()
+        if isinstance(job.error, QueueTimeoutError):
+            self.timed_out.labels("queue").inc()
+        elif isinstance(job.error, RequestTimeoutError):
+            self.timed_out.labels("total").inc()
         self.duration.observe(seconds)
         fields = {
             "request_id": job.id,
@@ -142,3 +178,28 @@ class Metrics:
     def render(self, utilization: int | None = None) -> bytes:
         self.gpu_utilization.set(float("nan") if utilization is None else utilization)
         return generate_latest(self.registry)
+
+
+class _Totals:
+    """Counters that the engine keeps itself, read when Prometheus asks."""
+
+    def __init__(self, worker: "EngineWorker"):
+        self._worker = worker
+
+    def collect(self):
+        stats = self._worker.stats()
+        for name, description, total in (
+            (
+                "kvern_kv_cache_evicted_blocks",
+                "Reusable blocks given up to make room",
+                stats.get("kv_cache", {}).get("evicted_blocks", 0),
+            ),
+            (
+                "kvern_preemptions",
+                "Times a request gave its memory back and started over",
+                stats.get("preemptions", 0),
+            ),
+        ):
+            family = CounterMetricFamily(name, description)
+            family.add_metric([], total)
+            yield family

@@ -22,7 +22,12 @@ from kvern.api.schemas import ChatRequest, GenerateRequest, TokenizeRequest
 from kvern.api.worker import EngineWorker, Job, NotReadyError
 from kvern.config import EngineConfig
 from kvern.engine import InferenceEngine
-from kvern.exceptions import InvalidRequestError, QueueFullError
+from kvern.exceptions import (
+    InvalidRequestError,
+    QueueFullError,
+    QueueTimeoutError,
+    RequestTimeoutError,
+)
 from kvern.runtime.memory import GPUUtilization
 
 logger = logging.getLogger(__name__)
@@ -81,7 +86,7 @@ def create_app(
         )
         if 0 < room < defaults.max_new_tokens:
             defaults = defaults.model_copy(update={"max_new_tokens": room})
-        return worker.submit(prompt_ids, body.sampling(defaults))
+        return worker.submit(prompt_ids, body.sampling(defaults), body.priority)
 
     async def respond(
         request: Request,
@@ -228,6 +233,8 @@ def create_app(
     @app.get("/health")
     async def health() -> Response:
         """Say whether the process works. An orchestrator should restart it if not."""
+        if worker.step_seconds() > config.server.stall_timeout_s:
+            return JSONResponse({"status": "stalled"}, 503)
         return JSONResponse({"status": worker.state}, 200 if worker.is_alive else 503)
 
     @app.get("/ready")
@@ -289,6 +296,10 @@ def _describe_failure(error: Exception) -> tuple[int, dict]:
     """Tell the client what kind of failure it was. Details stay in the server's log."""
     if isinstance(error, NotReadyError):
         return 503, {"message": str(error), "type": "server_error", "code": 503}
+    if isinstance(error, QueueTimeoutError):
+        return 503, {"message": str(error), "type": "overloaded_error", "code": 503}
+    if isinstance(error, RequestTimeoutError):
+        return 504, {"message": str(error), "type": "timeout_error", "code": 504}
     return 500, {"message": "generation failed", "type": "server_error", "code": 500}
 
 

@@ -19,6 +19,12 @@ def _check_text(text: str) -> str:
 Text = Annotated[str, AfterValidator(_check_text)]
 
 
+Priority = Annotated[
+    Integer,
+    Field(ge=-100, le=100, description="Lower goes first. Needs the scheduling policy `priority`"),
+]
+
+
 class GenerateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -34,6 +40,7 @@ class GenerateRequest(BaseModel):
     repetition_penalty: Number | None = None
     seed: Integer | None = None
     stop: list[str] | None = None
+    priority: Priority = 0
 
     def sampling(self, defaults: SamplingParams) -> SamplingParams:
         return _merge(defaults, {name: getattr(self, name) for name in SamplingParams.model_fields})
@@ -85,6 +92,7 @@ class ChatRequest(BaseModel):
     # Not part of OpenAI's API, but common among open-source servers.
     top_k: Integer | None = None
     repetition_penalty: Number | None = None
+    priority: Priority = 0
 
     @model_validator(mode="before")
     @classmethod

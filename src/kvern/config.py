@@ -47,7 +47,7 @@ class CacheConfig(_Strict):
 
 
 class SchedulerConfig(_Strict):
-    policy: Literal["fcfs", "shortest"] = "fcfs"
+    policy: Literal["fcfs", "shortest", "priority"] = "fcfs"
     max_active_requests: int = Field(4, ge=1, strict=True, description="How many run at once")
     max_waiting_requests: int = Field(64, ge=1, description="Beyond this, requests are refused")
     max_prefill_tokens: int = Field(512, ge=1, description="Prompt tokens computed per step")
@@ -55,6 +55,20 @@ class SchedulerConfig(_Strict):
         None,
         ge=2,
         description="Prompt and output of one request. By default, what the model allows",
+    )
+    max_overtakes: int = Field(
+        0,
+        ge=0,
+        description="How many later requests may start before one that waits for memory",
+    )
+    reservation: Literal["full", "incremental"] = Field(
+        "full",
+        description="Reserve memory for the longest possible output, or only when it is needed",
+    )
+    max_queue_seconds: float | None = Field(None, gt=0, description="Give up waiting after this")
+    max_request_seconds: float | None = Field(None, gt=0, description="Limit for a whole request")
+    sampling: Literal["auto", "host", "device"] = Field(
+        "auto", description="Choose tokens on the CPU or on the model's device. auto: where it is"
     )
 
 
@@ -65,6 +79,9 @@ class ServerConfig(_Strict):
     send_timeout_s: float = Field(30, gt=0, description="Give up on a client that stops reading")
     log_format: Literal["text", "json"] = "text"
     shutdown_timeout_s: int = Field(10, ge=1, description="Time to finish requests when stopping")
+    stall_timeout_s: float = Field(
+        300, gt=0, description="/health fails when one step of the engine takes longer than this"
+    )
 
 
 class EngineConfig(_Strict):

@@ -22,10 +22,16 @@ def server(monkeypatch, device):
     worker.engine = SimpleNamespace(
         model=SimpleNamespace(device=device),
         batcher=SimpleNamespace(
-            scheduler=SimpleNamespace(running=[], waiting=[]),
+            scheduler=SimpleNamespace(running=[], waiting=[], preemptions=0),
             config=SimpleNamespace(max_active_requests=1),
         ),
-        cache=SimpleNamespace(num_blocks=2, available_blocks=2, block_bytes=8),
+        cache=SimpleNamespace(
+            num_blocks=2,
+            available_blocks=2,
+            block_bytes=8,
+            bytes_per_token=2,
+            allocator=SimpleNamespace(shared=0, idle=0, evictions=0),
+        ),
     )
     monkeypatch.setattr("kvern.api.worker.gpu_memory", lambda _: None)
     return app

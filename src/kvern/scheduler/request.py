@@ -18,17 +18,21 @@ _numbers = count(1)
 class Request:
     """One request: its settings, the tokens so far, and when things happened to it."""
 
-    def __init__(self, prompt_ids: list[int], params: SamplingParams):
+    def __init__(self, prompt_ids: list[int], params: SamplingParams, priority: int = 0):
         self.number = next(_numbers)
         self.prompt_ids = list(prompt_ids)  # Our own copy: the caller may reuse theirs.
         self.params = params
+        self.priority = priority  # Lower numbers go first, under the policy `priority`.
         self.token_ids: list[int] = []
         self.finish_reason: FinishReason | None = None
         self.error: Exception | None = None  # Set when finish_reason is "error".
 
         self.sequence: Sequence | None = None  # Its cached tokens, while it is running.
         self.cached_prompt_tokens = 0
-        self.kv_cache_bytes = 0
+        self.kv_cache_bytes = 0  # The most it ever held.
+        self.overtaken = 0  # How many later requests started while this one lacked memory.
+        self.preemptions = 0  # How often it had to give its memory back and start over.
+        self.turn = 0.0  # When its prompt was last worked on. The lowest goes next.
 
         self.submitted_at = perf_counter()
         self.admitted_at: float | None = None
@@ -37,12 +41,19 @@ class Request:
         self.on_token: Callable[[], None] | None = None
         self.tokens_counted = 0  # How many of `token_ids` the metrics have seen.
 
-        self._sampler = Sampler(params)
-        self._history: torch.Tensor | None = None  # Prompt and output, for penalties.
+        self.sampler = Sampler(params)
 
     @property
     def finished(self) -> bool:
         return self.finish_reason is not None
+
+    @property
+    def pending_ids(self) -> list[int]:
+        """The tokens that the model has to read before it can give the next one."""
+        done, prompt = self.sequence.length, len(self.prompt_ids)
+        if done >= prompt:
+            return self.token_ids[done - prompt :]
+        return self.prompt_ids[done:] + self.token_ids
 
     @property
     def max_cached_tokens(self) -> int:
@@ -75,10 +86,13 @@ class Request:
 
     def accept(self, logits: torch.Tensor, eos_token_ids: Set[int]) -> None:
         """Choose the next token from logits [1, vocab] and update the state."""
-        if self._history is None:
-            self._history = torch.tensor([self.prompt_ids])
-        token_id = int(self._sampler.sample(logits, self._history))
-        self._history = torch.cat([self._history, torch.tensor([[token_id]])], dim=1)
+        history = None
+        if self.params.repetition_penalty != 1:
+            history = torch.tensor([self.prompt_ids + self.token_ids])
+        self.add_token(int(self.sampler.sample(logits, history)), eos_token_ids)
+
+    def add_token(self, token_id: int, eos_token_ids: Set[int]) -> None:
+        """Take in the next token, and see whether it is the last."""
         self.token_ids.append(token_id)
         self.token_times.append(perf_counter())
         self.finish_reason = finish_reason(

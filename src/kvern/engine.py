@@ -131,16 +131,18 @@ class InferenceEngine:
             return self.tokenizer.encode_chat([{"role": "user", "content": prompt}])
         return self.tokenizer.encode(prompt)
 
-    def validate(self, prompt_ids: list[int], params: SamplingParams) -> None:
+    def validate(self, prompt_ids: list[int], params: SamplingParams, priority: int = 0) -> None:
         """Raise `InvalidRequestError` if this request could never run."""
-        Request(prompt_ids, params).validate(self.batcher.executor, self.cache)
+        self.batcher.validate(prompt_ids, params, priority)
 
-    def start(self, prompt_ids: list[int], params: SamplingParams | None = None) -> Generation:
+    def start(
+        self, prompt_ids: list[int], params: SamplingParams | None = None, priority: int = 0
+    ) -> Generation:
         """Queue a request. Something must call `batcher.step()` for it to make progress."""
         params = params or self.config.generation
         # Made first: if it fails, no request may stay in the queue that nobody owns.
         stream = TextStream(self.tokenizer, params.stop)
-        return Generation(stream, self.batcher.submit(prompt_ids, params))
+        return Generation(stream, self.batcher.submit(prompt_ids, params, priority))
 
     def stream(
         self, prompt: str, params: SamplingParams | None = None, chat: bool = True
