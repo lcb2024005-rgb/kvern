@@ -8,7 +8,9 @@ from kvern.exceptions import KvernError
 
 def main() -> None:
     parser = argparse.ArgumentParser(prog="kvern", description="Generate text with Kvern.")
-    parser.add_argument("prompt")
+    parser.add_argument(
+        "prompts", nargs="+", metavar="prompt", help="several prompts run together as one batch"
+    )
     parser.add_argument("--config", help="YAML file, for example configs/cpu.yaml")
     parser.add_argument("--max-new-tokens", type=int)
     parser.add_argument("--temperature", type=float, help="0 for greedy decoding")
@@ -30,9 +32,14 @@ def main() -> None:
         }
         params = SamplingParams(**{**config.generation.model_dump(), **given})
         engine = InferenceEngine.from_config(config)
-        for text in engine.stream(args.prompt, params, chat=not args.raw):
-            print(text, end="", flush=True)
-        print()
+        if len(args.prompts) == 1:
+            for text in engine.stream(args.prompts[0], params, chat=not args.raw):
+                print(text, end="", flush=True)
+            print()
+            return
+        completions = engine.generate_batch(args.prompts, params, chat=not args.raw)
+        for number, (prompt, done) in enumerate(zip(args.prompts, completions, strict=True), 1):
+            print(f"[{number}] {prompt}\n{done.text}\n")
     except (KvernError, ValueError, OSError) as error:
         sys.exit(f"kvern: {error}")
 

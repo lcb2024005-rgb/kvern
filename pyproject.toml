@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kvern"
-version = "0.3.0"
+version = "0.4.0"
 description = "A small LLM inference engine with its own generation loop, sampling and KV-cached decoding"
 readme = "README.md"
 requires-python = ">=3.12"

@@ -67,9 +67,9 @@ def test_decode_steps_feed_one_token_with_cache_and_everything_without(tiny_mode
             super().__init__(model)
             self.lengths = []
 
-        def forward(self, input_ids, cache=None, use_cache=True):
+        def forward(self, input_ids, *args, **kwargs):
             self.lengths.append(input_ids.shape[1])
-            return super().forward(input_ids, cache, use_cache)
+            return super().forward(input_ids, *args, **kwargs)
 
     params = SamplingParams(temperature=0, max_new_tokens=4)
     cached, uncached = RecordingExecutor(tiny_model), RecordingExecutor(tiny_model)

@@ -16,13 +16,24 @@ class ModelExecutor:
         return self.model.config.max_position_embeddings
 
     @torch.inference_mode()
-    def forward(self, input_ids: torch.Tensor, cache=None, use_cache: bool = True):
+    def forward(
+        self,
+        input_ids: torch.Tensor,
+        cache=None,
+        use_cache: bool = True,
+        attention_mask: torch.Tensor | None = None,
+        position_ids: torch.Tensor | None = None,
+    ):
         """Return `(logits, cache)`, where logits has shape [batch, vocab] for the last position.
 
-        With a cache, `input_ids` holds only the tokens that are not cached yet.
+        With a cache, `input_ids` holds only the tokens that are not cached yet, and
+        `position_ids` matches it. `attention_mask` always covers cached and new tokens.
+        Both may be omitted when the batch has no padding.
         """
         output = self.model(
             input_ids=input_ids.to(self.device),
+            attention_mask=None if attention_mask is None else attention_mask.to(self.device),
+            position_ids=None if position_ids is None else position_ids.to(self.device),
             cache=cache,
             use_cache=use_cache,
             # Projecting every prompt position onto the vocabulary would be wasted work.

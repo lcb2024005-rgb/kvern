@@ -43,3 +43,11 @@ def test_answers_a_simple_question_and_stops(engine):
     out = engine.generate(PROMPTS[0], SamplingParams(temperature=0, max_new_tokens=64))
     assert "Paris" in out.text
     assert out.finish_reason == "stop"
+
+
+def test_batched_output_matches_each_prompt_alone(engine):
+    ids = [engine.tokenizer.encode_chat([{"role": "user", "content": p}]) for p in PROMPTS]
+    params = [SamplingParams(temperature=0, max_new_tokens=n) for n in (8, 24, 16)]
+    batched = engine.generator.generate_batch(ids, params)
+    alone = [engine.generator.generate(i, p) for i, p in zip(ids, params, strict=True)]
+    assert [r.token_ids for r in batched] == [r.token_ids for r in alone]

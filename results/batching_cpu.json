@@ -1,0 +1,108 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 12,
+  "torch": "2.16.0+cpu",
+  "prompt_tokens": 32,
+  "repeats": 2,
+  "rows": [
+    {
+      "output_lengths": "equal",
+      "batch_size": 1,
+      "tokens_per_s": 10.2151467930163,
+      "speedup": 1.0,
+      "useful_row_steps": 1.0,
+      "seconds": [
+        6.768487499999537,
+        5.761924700000236
+      ],
+      "same_output": true
+    },
+    {
+      "output_lengths": "equal",
+      "batch_size": 2,
+      "tokens_per_s": 16.216812910013676,
+      "speedup": 1.587526174474603,
+      "useful_row_steps": 1.0,
+      "seconds": [
+        4.034945200000948,
+        3.858097699998325
+      ],
+      "same_output": true
+    },
+    {
+      "output_lengths": "equal",
+      "batch_size": 4,
+      "tokens_per_s": 26.179538538995892,
+      "speedup": 2.5628156960890496,
+      "useful_row_steps": 1.0,
+      "seconds": [
+        2.508680300001288,
+        2.380634299999656
+      ],
+      "same_output": true
+    },
+    {
+      "output_lengths": "equal",
+      "batch_size": 8,
+      "tokens_per_s": 34.90294513505116,
+      "speedup": 3.416783512001311,
+      "useful_row_steps": 1.0,
+      "seconds": [
+        1.9108939999987342,
+        1.7564183000013145
+      ],
+      "same_output": true
+    },
+    {
+      "output_lengths": "mixed",
+      "batch_size": 1,
+      "tokens_per_s": 10.3845667100804,
+      "speedup": 1.0,
+      "useful_row_steps": 1.0,
+      "seconds": [
+        6.356772600000113,
+        5.969211099998574
+      ],
+      "same_output": true
+    },
+    {
+      "output_lengths": "mixed",
+      "batch_size": 2,
+      "tokens_per_s": 11.477449479384259,
+      "speedup": 1.1052410562535062,
+      "useful_row_steps": 0.64,
+      "seconds": [
+        5.522450399999798,
+        5.629853099999309
+      ],
+      "same_output": true
+    },
+    {
+      "output_lengths": "mixed",
+      "batch_size": 4,
+      "tokens_per_s": 17.530395891802005,
+      "speedup": 1.6881201095068397,
+      "useful_row_steps": 0.5714285714285714,
+      "seconds": [
+        3.5556791000017256,
+        3.745924400000149
+      ],
+      "same_output": true
+    },
+    {
+      "output_lengths": "mixed",
+      "batch_size": 8,
+      "tokens_per_s": 26.39622088604704,
+      "speedup": 2.541870221742037,
+      "useful_row_steps": 0.5714285714285714,
+      "seconds": [
+        2.3166311999993923,
+        2.532547800001339
+      ],
+      "same_output": true
+    }
+  ]
+}
