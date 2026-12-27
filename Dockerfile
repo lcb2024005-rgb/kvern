@@ -16,7 +16,9 @@ RUN mkdir -p src/kvern && touch README.md src/kvern/__init__.py \
     && pip install --no-cache-dir . && pip uninstall --yes kvern
 COPY README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir --no-deps .
+# Without removing `build`, the empty package would be installed again. The import checks that.
+RUN rm -rf build && pip install --no-cache-dir --no-deps . \
+    && cd / && python -c "from kvern import InferenceEngine"
 COPY configs ./configs
 
 RUN useradd --create-home kvern && mkdir /models && chown kvern /models
