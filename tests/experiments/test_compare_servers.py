@@ -1,11 +1,18 @@
 import argparse
 import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
 from threading import Thread
+from unittest.mock import patch
 
 import pytest
 
-from benchmarks.experiments import compare_servers as bench
+# The benchmark is a standalone script, outside the installed package.
+script = Path(__file__).parents[2] / "benchmarks" / "experiments" / "compare_servers.py"
+spec = spec_from_file_location("compare_servers", script)
+bench = module_from_spec(spec)
+spec.loader.exec_module(bench)
 
 STREAM = (
     b": keepalive\r\n\r\n"
@@ -57,7 +64,7 @@ def test_only_numeric_local_ports(spec):
         bench.server(spec)
 
 
-def test_cli_replays_same_prompts_and_excludes_warmup(tmp_path):
+def test_cli_replays_same_prompts_and_excludes_warmup():
     received = []
 
     class Handler(BaseHTTPRequestHandler):
@@ -72,8 +79,7 @@ def test_cli_replays_same_prompts_and_excludes_warmup(tmp_path):
         def log_message(self, *args):
             pass
 
-    report = tmp_path / "results.json"
-    with HTTPServer(("127.0.0.1", 0), Handler) as http:
+    with HTTPServer(("127.0.0.1", 0), Handler) as http, patch.object(Path, "write_text") as write:
         thread = Thread(target=http.serve_forever, args=(0.01,), daemon=True)
         thread.start()
         try:
@@ -90,7 +96,7 @@ def test_cli_replays_same_prompts_and_excludes_warmup(tmp_path):
                     "--repeats",
                     "2",
                     "--output",
-                    str(report),
+                    "results.json",
                 ]
             )
         finally:
@@ -101,7 +107,7 @@ def test_cli_replays_same_prompts_and_excludes_warmup(tmp_path):
     assert received[:5] == received[5:]
     assert all(path == "/v1/chat/completions" for path, _ in received)
     assert all(body["stream_options"]["include_usage"] for _, body in received)
-    data = report.read_text(encoding="utf-8")
+    data = write.call_args.args[0]
     assert "first question" not in data
     servers = json.loads(data)["servers"]
     assert list(servers) == ["first", "second"]

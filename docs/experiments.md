@@ -71,3 +71,15 @@ Run [the parallelism tests](../tests/experiments/test_parallelism.py) alongside 
 
 - **Greedy speculative decoding.** One causal forward pass checks a proposed chunk. A matching prefix is accepted. The first mismatch uses the target token and discards later predictions. An entirely correct draft earns one extra token. The test uses a tiny Qwen target with deliberately chosen drafts and compares both paths with serial greedy decoding. It omits a trained draft model, sampling and cache rollback.
 - **Tensor parallelism.** Split the up projection's output channels and the down projection's input channels at the same boundaries. Each worker applies SiLU locally. Summing the partial outputs gives the dense result. The test simulates four workers in one process, so it measures no communication cost.
+
+## 5. Compare local streaming servers
+
+[compare_servers.py](../benchmarks/experiments/compare_servers.py) sends the same ordered prompts to already-running servers on `127.0.0.1`. It requires an unauthenticated `/v1/chat/completions` SSE endpoint supporting `stream_options.include_usage`, `usage.completion_tokens` and `[DONE]`. Use matching model IDs, precision, chat templates and cache settings. Substitute the local ports in this example. Add `--server kvern=8000` when Kvern exposes the same contract.
+
+```powershell
+.venv\Scripts\python benchmarks/experiments/compare_servers.py --server vllm=8001 --server sglang=8002 --model Qwen/Qwen2.5-0.5B-Instruct --prompt "Explain a KV cache." --prompt "Count from 1 to 20." --warmup 2 --repeats 50 --max-tokens 32 --output results/experiments/local_servers.json
+```
+
+Each request opens a fresh connection at concurrency one. TTFT ends at the first nonempty text delta. TPOT estimates the interval from first to last text divided by completion tokens minus one. It is unavailable for single-token or single-chunk output. Buffering and hidden tokens can skew this estimate. Latency runs through `[DONE]`. The JSON includes nearest-rank p50, p95 and p99, individual samples, requests/s and output tokens/s, excluding warm-ups. Throughput uses summed request durations. The report omits prompt and response text, so keep the command for reproducibility.
+
+Only [mock loopback streams](../tests/experiments/test_compare_servers.py) were tested. No live cross-engine numbers are available.
