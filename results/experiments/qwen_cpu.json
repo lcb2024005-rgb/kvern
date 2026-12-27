@@ -1,0 +1,63 @@
+{
+  "source": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+    "weight": "model.layers.0.self_attn.q_proj.weight",
+    "original_dtype": "bfloat16",
+    "inputs": "layer 0 RMSNorm applied to token IDs 0 through 31"
+  },
+  "device": "cpu",
+  "threads": 1,
+  "torch": "2.16.0+cpu",
+  "weight_shape": [
+    896,
+    896
+  ],
+  "input_shape": [
+    32,
+    896
+  ],
+  "operation": "FP32 linear projection without bias after restoring weights",
+  "rows": [
+    {
+      "format": "torch.float32",
+      "stored_bytes": 3211264,
+      "relative_l2_error": 0.0
+    },
+    {
+      "format": "torch.float16",
+      "stored_bytes": 1605632,
+      "relative_l2_error": 3.296254602602744e-09
+    },
+    {
+      "format": "torch.bfloat16",
+      "stored_bytes": 1605632,
+      "relative_l2_error": 0.0
+    },
+    {
+      "format": "int8",
+      "stored_bytes": 806400,
+      "relative_l2_error": 0.0030923879239708185
+    },
+    {
+      "format": "int4",
+      "stored_bytes": 404992,
+      "relative_l2_error": 0.06149407476186752
+    }
+  ],
+  "copy_bandwidth": {
+    "buffer_bytes": 33554432,
+    "seconds": [
+      0.005581499999607331,
+      0.0032726999997976236,
+      0.0033617999997659354,
+      0.0036901000003126683,
+      0.005088400001113769,
+      0.003758900000320864,
+      0.0032738999998400686,
+      0.0041038999988813885,
+      0.005477999999129679
+    ],
+    "median_effective_GB_per_s": 17.853325173394214
+  }
+}
