@@ -6,11 +6,11 @@ Both decode greedily, for different output lengths. Hugging Face runs one static
 is how `generate()` works.
 """
 
-from statistics import median
 from time import perf_counter
 
 import torch
 from common import greedy, load_engine, make_batcher, make_prompts, parser, save
+from statistics_tools import ratio, show, summarize
 from transformers import AutoModelForCausalLM, StoppingCriteria
 
 from kvern.models.loader import model_folder
@@ -25,7 +25,7 @@ class OwnLimits(StoppingCriteria):
         self.ends = prompt_tokens + torch.tensor(limits)
 
     def __call__(self, input_ids, scores, **kwargs):
-        return input_ids.shape[1] >= self.ends
+        return (input_ids.shape[1] >= self.ends).to(input_ids.device)
 
 
 def run_huggingface(model, prompts, limits):
@@ -43,8 +43,8 @@ def run_huggingface(model, prompts, limits):
         top_k=None,
         pad_token_id=0,
     )
+    rows = output[:, ids.shape[1] :].tolist()  # Copying also waits for a GPU.
     seconds = perf_counter() - started
-    rows = output[:, ids.shape[1] :].tolist()
     return seconds, [row[:n] for row, n in zip(rows, limits, strict=True)]
 
 
@@ -78,16 +78,24 @@ def main():
     rows = []
     for name, (batch, limits) in workloads.items():
         seconds = {"huggingface": [], "kvern": []}
-        for _ in range(args.repeats):
-            hf_seconds, expected = run_huggingface(reference, batch, limits)
-            our_seconds, output = run_kvern(engine, batch, limits)
-            assert output == expected, "the two produced different tokens"
-            seconds["huggingface"].append(hf_seconds)
-            seconds["kvern"].append(our_seconds)
-        rate = {key: sum(limits) / median(values) for key, values in seconds.items()}
-        ratio = rate["kvern"] / rate["huggingface"]
-        rows.append({"workload": name, "tokens_per_s": rate, "ratio": ratio, "seconds": seconds})
-        print(f"| {name} | {rate['huggingface']:.1f} | {rate['kvern']:.1f} | {ratio:.2f}x |")
+        for number in range(args.repeats):
+            outputs = {}
+            # Take turns at going first.
+            for key in sorted(seconds, reverse=number % 2 == 0):
+                if key == "kvern":
+                    took, outputs[key] = run_kvern(engine, batch, limits)
+                else:
+                    took, outputs[key] = run_huggingface(reference, batch, limits)
+                seconds[key].append(took)
+            if outputs["kvern"] != outputs["huggingface"]:
+                raise ValueError("the two produced different tokens")
+        rate = {key: summarize([sum(limits) / s for s in v]) for key, v in seconds.items()}
+        speed = ratio(seconds["huggingface"], seconds["kvern"])
+        rows.append({"workload": name, "tokens_per_s": rate, "ratio": speed, "seconds": seconds})
+        print(
+            f"| {name} | {show(rate['huggingface'])} | {show(rate['kvern'])} | {show(speed, 2)}x |",
+            flush=True,
+        )
     save(args, engine, prompt_tokens=args.prompt_tokens, rows=rows)
 
 

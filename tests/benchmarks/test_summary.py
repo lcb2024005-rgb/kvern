@@ -49,7 +49,7 @@ def test_one_model_at_a_time_and_the_same_tokens_in_all_six_modes(
     threads = torch.get_num_threads()
     try:
         torch.set_num_threads(1)
-        bench.main(["--config", str(config), "--output", str(path)])
+        bench.main(["--config", str(config), "--output", str(path), "--repeats", "2"])
     finally:
         torch.set_num_threads(threads)
     report = json.loads(path.read_text(encoding="utf-8"))

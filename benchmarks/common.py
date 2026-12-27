@@ -2,10 +2,10 @@
 
 import argparse
 import json
-import platform
 from pathlib import Path
 
 import torch
+from environment import describe
 
 from kvern import EngineConfig, InferenceEngine, SamplingParams
 from kvern.cache.kv_cache import KVCache
@@ -21,7 +21,7 @@ def parser(description: str) -> argparse.ArgumentParser:
         description=description, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     result.add_argument("--config", help="YAML file, for example configs/cpu.yaml")
-    result.add_argument("--repeats", type=int, default=2)
+    result.add_argument("--repeats", type=int, default=5)
     result.add_argument("--output", type=Path, help="save the numbers as JSON")
     return result
 
@@ -46,11 +46,11 @@ def make_prompts(engine, count: int, tokens: int) -> list[list[int]]:
 
 
 def make_batcher(
-    engine, slots: int, prefix_caching: bool = False, **scheduler
+    engine, slots: int, prefix_caching: bool = False, blocks: int = 512, **scheduler
 ) -> ContinuousBatcher:
     """A batcher with an empty cache, and without end tokens, so output lengths are fixed."""
     model = engine.model
-    cache = KVCache(model.config, 512, 16, model.dtype, model.device, prefix_caching)
+    cache = KVCache(model.config, blocks, 16, model.dtype, model.device, prefix_caching)
     return ContinuousBatcher(
         engine.batcher.executor,
         cache,
@@ -58,16 +58,18 @@ def make_batcher(
     )
 
 
+def finish_work(engine) -> None:
+    """Wait until the GPU has done everything it was asked to. A CPU always has."""
+    if engine.model.device.type == "cuda":
+        torch.cuda.synchronize(engine.model.device)
+
+
 def save(args, engine, **results) -> None:
     if not args.output:
         return
+    # The model and versions stay at the top level, where older reports have them.
     report = {
-        "model": engine.config.model.name,
-        "device": str(engine.model.device),
-        "dtype": str(engine.model.dtype),
-        "processor": platform.processor(),
-        "threads": torch.get_num_threads(),
-        "torch": torch.__version__,
+        **describe(engine),
         "repeats": args.repeats,
         "gpu_memory": gpu_memory(engine.model.device),
         **results,
