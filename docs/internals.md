@@ -31,12 +31,13 @@ One token of Qwen2.5-0.5B in FP32 takes `2 (K and V) x 24 layers x 2 heads x 64 
 
 **Reuse.** A full block is named by a hash of its tokens and of everything before them. When a new prompt begins with the same tokens, it shares those blocks and skips computing them. Blocks of finished requests stay available until their memory is needed, and the least recently used go first. The hash is SHA-256, because a collision would mix up the prompts of two users.
 
-**The copy.** PyTorch's attention function wants each request's keys in one piece, so the blocks are joined into a temporary tensor in every layer. vLLM avoids this copy with its own GPU kernels.
+**The copy.** PyTorch's attention function wants each request's keys in one piece, so the blocks are joined into a temporary tensor in every layer. This is the price of a block allocator without a matching attention kernel. PagedAttention in vLLM means both: blocks, and a GPU kernel that reads them where they are. Kvern has only the first half. The two temporary buffers are reused by all layers, so they are allocated once per step. [Measured cost](performance.md#what-one-decode-step-costs).
 
 **Damaged numbers.** If the model produces NaN or infinity for one request, it must not reach the others. Hiding a position with the attention mask is not enough, because `0 x NaN` is `NaN`. So:
 
-- Joined positions that do not belong to a row are set to zero.
-- Everything a row stores is checked. If any number is not finite, the request ends with an error and none of its new blocks can be reused.
+- Blocks are set to zero when they are handed out. The positions that a row has not filled yet are therefore always finite.
+- Rows are padded with blocks of their own, never with those of another request.
+- Everything a row stores is checked once per step. If any number is not finite, the request ends with an error and none of its new blocks can be reused.
 
 ## Batching and scheduling
 
@@ -48,11 +49,31 @@ A step runs once for every token:
 
 Requests join and leave between any two steps. This is continuous batching. A static batch would keep finished requests in their slots until the longest one is done.
 
-**Admission.** A request starts only when there is room for its prompt and its longest possible output. It can then never run out of memory half-way. The price is that a request which stops early has reserved more than it needed. vLLM reserves less and interrupts requests when memory runs out, which uses memory better but is more complex.
+**Admission.** With `reservation: full`, the default, a request starts only when there is room for its prompt and its longest possible output. It can then never run out of memory half-way. The price is that a request which stops early has reserved more than it needed.
 
-**Order.** `fcfs` serves requests as they arrive. A request that waits for memory is not overtaken, as otherwise a large one might wait forever. `shortest` serves small requests first, which lowers the mean waiting time. Every second of waiting counts as 50 tokens less, so large requests also get their turn.
+With `reservation: incremental` a request takes blocks as it needs them, so more requests run at once. When none is left, the newest request gives its blocks back and waits. Later it reads its prompt and its own output again and goes on where it was. Clients see a pause, never different text. The oldest request is never interrupted, so there is always progress. A request that could not fit even alone is refused on arrival.
 
-**Prompt chunks.** A long prompt takes as long to read as many output tokens take to write. Reading it in pieces keeps the other requests going. Smaller pieces mean steadier output and a later first token for the long prompt.
+**Order.** `policy` decides who is next:
+
+| Policy | Next is | Against starvation |
+|---|---|---|
+| `fcfs` | the oldest | not needed |
+| `shortest` | the one with the shortest prompt and output limit together | every second of waiting counts as 50 tokens less |
+| `priority` | the one with the lowest `priority` number | every 10 seconds of waiting count as one level |
+
+A request that waits for memory is not overtaken by default, as otherwise a large one might wait forever. `max_overtakes` lets that many smaller ones start first, and then the queue holds until the large one fits.
+
+**Time limits.** `max_queue_seconds` ends requests that have waited too long to be useful, and `max_request_seconds` those that take too long altogether. Both are off by default and are checked between steps.
+
+**Prompt chunks.** A long prompt takes as long to read as many output tokens take to write. Reading it in pieces keeps the other requests going. Smaller pieces mean steadier output and a later first token for the long prompt. Prompts that are being read take turns, so a short one does not wait for the end of a long one.
+
+## Choosing tokens
+
+The scores of a step form a table with 151,936 columns, one row per request. On a CPU, each row is sampled on its own (`generation/sampler.py`). On a GPU that would mean copying the whole table to the CPU for every token. `generation/device_sampler.py` therefore chooses for all rows together on the device, and one small transfer brings back the token ids and the marks of damaged rows. `scheduler.sampling` selects the path, and `auto` uses the device unless it is a CPU.
+
+Each request has its own random numbers, so its text does not depend on who shares the batch. The two paths use them differently. The same seed gives the same text within a path, not across them.
+
+`top_p` needs the tokens in order of probability, but sorting the whole vocabulary can cost more than the model itself. The best 1,024 are taken first. If they already hold `top_p` of the probability, the result is exact without a full sort. Otherwise everything is sorted.
 
 ## Text
 
@@ -65,6 +86,6 @@ Tokens are not characters: an emoji may span several. `TextStream` holds back in
 ## Limits
 
 - Only the Qwen2 and Qwen2.5 architecture is supported.
-- Kvern has only been run on a CPU. The CUDA path exists but is untested on real hardware.
+- Kvern has only been run on a CPU. The CUDA path exists but is untested on real hardware. [GPU setup](gpu_setup.md) says how to test it.
 - One process uses one device. There is no quantization or speculative decoding in the engine itself. The [experiments](experiments.md) cover both.
 - Chat messages reject the tokenizer's reserved markers before applying the template. Raw generation remains available. An ordinary prompt can still influence the model's behavior.

@@ -1,6 +1,6 @@
 # Blueprint audit
 
-This page compares Kvern with the original MiniInfer blueprint and with decisions made later. The audit began at commit `da83d63` and includes the local fixes made during it.
+This page compares Kvern with the original MiniInfer blueprint and with decisions made later. The audit began at commit `da83d63` and includes the local fixes made during it. Later work is described in the [engineering audit](engineering_audit.md).
 
 **States.** *Done*: implemented, with a test or a recorded run. *Changed*: solved in another way on purpose. *Partial*: some of it is missing. *Missing*: not there. *Unverified*: written, but it has never run on the hardware it is for.
 
@@ -63,7 +63,7 @@ All ten planned endpoints exist and are tested in `test_api.py` and `test_observ
 | Tier 2 | State | Notes |
 |---|---|---|
 | Paged cache allocator, block reuse, prefix caching, chunked prefill | Done | Attention does not read blocks directly. They are first copied into one piece, as [internals](internals.md#the-kv-cache) explains |
-| Scheduling policies, OpenAI-compatible API, dashboard | Done | `fcfs`, and `shortest` with aging |
+| Scheduling policies, OpenAI-compatible API, dashboard | Done | `fcfs`, and `shortest` and `priority` with aging |
 | Quantization experiments | Done, CPU | [Weight-only generation](experiments/weight-only.md) uses INT8 and INT4 decoder storage with FP32 computation. No integer kernel or serving mode |
 | Hugging Face comparison | Done, CPU | [Matched the reference tokens](benchmarks.md#six-generation-modes). Throughput depends on the workload |
 | vLLM comparison | Missing | `compare_servers.py` is ready, but has only run against Kvern |
@@ -100,7 +100,7 @@ For section 13 the [CPU report](benchmarks.md) records 32, 64, 128 and 256 outpu
 
 ## GPU features that have never run
 
-This computer has no NVIDIA GPU. The items below exist in code, but **nothing here has been verified on one**. Tests with fake values show only that numbers are passed on correctly.
+This computer has no NVIDIA GPU. [GPU setup](gpu_setup.md) has the commands for the first run. The items below exist in code, but **nothing here has been verified on one**. Tests with fake values show only that numbers are passed on correctly.
 
 | Feature | Where | What to check on the RTX 2050 |
 |---|---|---|
@@ -109,7 +109,8 @@ This computer has no NVIDIA GPU. The items below exist in code, but **nothing he
 | GPU utilization in `/stats` and `/metrics` | `runtime/memory.py` | Install the optional `nvidia-ml-py` bindings and compare device utilization with `nvidia-smi` under load and at idle |
 | Profiling GPU operations | `benchmarks/profile_engine.py` | Shares are of GPU time |
 | Recovery when GPU memory runs out | `scheduler/batching.py` | Tested with other errors only |
-| CUDA image | `Dockerfile`, `TORCH_INDEX` | Never built |
+| Choosing tokens on the GPU | `generation/device_sampler.py` | `benchmarks/gpu_check.py` compares it with the CPU path |
+| CUDA image | `Dockerfile`, `TORCH_VERSION`, `TORCH_INDEX` | Never built |
 | FlashAttention example | [Lesson 2](experiments.md#2-trace-the-attention-calculation) | Never run |
 
 GPU utilization (section 4.9) was tested with synthetic values only. See [observability](observability.md) for the optional dependencies and unavailable readings. Nsight, Triton and CUDA graphs were not used.

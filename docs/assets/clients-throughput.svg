@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" width="760" height="420" role="img" aria-label="Throughput by number of clients" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="760" height="420" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Throughput by number of clients</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Qwen2.5-0.5B-Instruct, FP32, Intel Core i7-1260P. Median of 2 trials. Each client waits for its answer</text>
+<text x="70.0" y="92.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Output tokens per second</text>
+<text x="350.0" y="394.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Clients at the same time</text>
+<text x="16.0" y="412.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">Data: results/clients_cpu.json</text>
+<line x1="70" y1="358.0" x2="630" y2="358.0" stroke="#c2c2c2"/>
+<text x="62.0" y="362.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="70" y1="307.2" x2="630" y2="307.2" stroke="#e7e7e7"/>
+<text x="62.0" y="311.2" font-size="12" fill="#666666" text-anchor="end" font-weight="400">5</text>
+<line x1="70" y1="256.4" x2="630" y2="256.4" stroke="#e7e7e7"/>
+<text x="62.0" y="260.4" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10</text>
+<line x1="70" y1="205.6" x2="630" y2="205.6" stroke="#e7e7e7"/>
+<text x="62.0" y="209.6" font-size="12" fill="#666666" text-anchor="end" font-weight="400">15</text>
+<line x1="70" y1="154.8" x2="630" y2="154.8" stroke="#e7e7e7"/>
+<text x="62.0" y="158.8" font-size="12" fill="#666666" text-anchor="end" font-weight="400">20</text>
+<line x1="70" y1="104.0" x2="630" y2="104.0" stroke="#e7e7e7"/>
+<text x="62.0" y="108.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">25</text>
+<text x="90.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">1</text>
+<text x="125.3" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">2</text>
+<text x="196.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">4</text>
+<text x="337.3" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">8</text>
+<text x="620.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">16</text>
+<path d="M90.0 233.5L125.3 215.1L196.0 118.9L337.3 117.6L620.0 121.2" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="233.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Throughput, 1: 12.3</title></circle>
+<circle cx="125.3" cy="215.1" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Throughput, 2: 14.1</title></circle>
+<circle cx="196.0" cy="118.9" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Throughput, 4: 23.5</title></circle>
+<circle cx="337.3" cy="117.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Throughput, 8: 23.7</title></circle>
+<circle cx="620.0" cy="121.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Throughput, 16: 23.3</title></circle>
+<text x="632.0" y="125.2" font-size="12" fill="#191919" text-anchor="start" font-weight="400">23.3</text>
+</svg>

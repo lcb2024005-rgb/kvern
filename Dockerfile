@@ -1,12 +1,17 @@
-# CPU by default. For an NVIDIA GPU, build with:
-#   docker build --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128 -t kvern .
+# CPU by default. For an NVIDIA GPU with driver 525 or newer:
+#   docker build -t kvern-gpu --build-arg TORCH_VERSION=2.14.1 \
+#     --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu126 .
+#   docker run --gpus all -p 127.0.0.1:8000:8000 kvern-gpu --config configs/rtx2050.yaml
+# The index must have that version. Each CUDA index stops at some version of PyTorch.
 FROM python:3.13-slim
 
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
+ARG TORCH_VERSION=2.16.0
 
 # The wheel comes from the index that has the wanted build, and what it needs from PyPI, because
 # downloads of the other packages from the PyTorch index can hang.
-RUN pip install --no-cache-dir --no-deps "torch==2.16.0" --index-url ${TORCH_INDEX} && pip install --no-cache-dir "torch==2.16.0"
+RUN pip install --no-cache-dir --no-deps "torch==${TORCH_VERSION}" --index-url ${TORCH_INDEX} \
+    && pip install --no-cache-dir "torch==${TORCH_VERSION}"
 
 WORKDIR /app
 # Install the dependencies with an empty package first. They then stay cached when only the

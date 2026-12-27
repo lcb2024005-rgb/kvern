@@ -16,7 +16,7 @@ Chat messages containing reserved tokenizer tokens return HTTP 400 before genera
 | `GET /v1/models` | The model being served |
 | `GET /v1/requests/{id}` | Status and token counts of a request |
 | `DELETE /v1/requests/{id}` | Cancel a request |
-| `GET /health` | 503 if the process can no longer work and should be restarted |
+| `GET /health` | 503 if the process can no longer work and should be restarted, also when one step of the model has hung for `server.stall_timeout_s` |
 | `GET /ready` | 503 while the model loads and while the server stops |
 | `GET /stats` | What is running now, as JSON |
 | `GET /metrics` | Numbers for [Prometheus](observability.md) |
@@ -38,7 +38,7 @@ for chunk in stream:
     print(chunk.choices[0].delta.content or "", end="", flush=True)
 ```
 
-Supported fields: `model`, `messages` (text only), `max_tokens`, `max_completion_tokens`, `temperature`, `top_p`, `seed`, `stop`, `stream` and `stream_options.include_usage`. Kvern adds `top_k` and `repetition_penalty`.
+Supported fields: `model`, `messages` (text only), `max_tokens`, `max_completion_tokens`, `temperature`, `top_p`, `seed`, `stop`, `stream` and `stream_options.include_usage`. Kvern adds `top_k`, `repetition_penalty` and `priority`.
 
 Fields that would change the answer in ways Kvern cannot provide are refused: `n` above 1, `tools`, `functions`, `logprobs`, `logit_bias`, presence and frequency penalties, and response formats other than text. Other unknown fields are ignored.
 
@@ -58,8 +58,11 @@ curl.exe -N http://127.0.0.1:8000/v1/generate -H "content-type: application/json
 | `repetition_penalty` | Above 1 discourages repetition |
 | `seed` | Makes random output repeatable |
 | `stop` | Up to 8 texts that end the output. They are not included in it |
+| `priority` | From -100 to 100, default 0. Lower numbers go first. Refused unless the server runs with `scheduler.policy: priority` |
 
 Fields that are left out use the `generation` section of the config file. If the default `max_new_tokens` does not fit after a long prompt, it shrinks. A limit that the client sets itself is refused if it does not fit. `scheduler.max_sequence_length` can limit prompt and output together to less than the model allows.
+
+Clients choose their own priority, so use that policy only among clients that trust each other.
 
 The reply contains the model, the text, the reason it ended, token counts and timing. Reasons are `stop`, `length` and `cancelled`.
 
@@ -85,7 +88,8 @@ Errors look like OpenAI's: `{"error": {"message": ..., "type": ..., "code": ...}
 | 413 | The body is larger than `server.max_body_bytes` |
 | 429 | Too many requests are waiting. Try again after the time in `retry-after` |
 | 500 | Generation failed. Details are in the server's log |
-| 503 | The model is still loading, or the server is stopping |
+| 503 | The model is still loading, the server is stopping, or the request waited longer than `scheduler.max_queue_seconds` |
+| 504 | The request took longer than `scheduler.max_request_seconds` |
 
 ## Access
 

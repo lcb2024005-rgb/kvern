@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 import torch
-from environment import describe
+from environment import background_load, describe
 
 from kvern import EngineConfig, InferenceEngine, SamplingParams
 from kvern.cache.kv_cache import KVCache
@@ -30,6 +30,7 @@ def load_engine(args) -> InferenceEngine:
     config = EngineConfig.from_yaml(args.config) if args.config else EngineConfig()
     engine = InferenceEngine.from_config(config)
     engine.generate("Warm up.", greedy(4))
+    args.background_load_before = background_load()
     return engine
 
 
@@ -70,6 +71,7 @@ def save(args, engine, **results) -> None:
     # The model and versions stay at the top level, where older reports have them.
     report = {
         **describe(engine),
+        "background_load_before": getattr(args, "background_load_before", None),
         "repeats": args.repeats,
         "gpu_memory": gpu_memory(engine.model.device),
         **results,

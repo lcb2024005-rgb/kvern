@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" width="760" height="420" role="img" aria-label="Latency by scheduling policy" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="760" height="420" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Latency by scheduling policy</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Qwen2.5-0.5B-Instruct, FP32, Intel Core i7-1260P. [[64, 32], [16, 4], [16, 6], [16, 4], [16, 8], [16, 6]] requests, 1 slot(s)</text>
+<text x="70.0" y="92.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Seconds</text>
+<text x="350.0" y="394.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Policy</text>
+<text x="16.0" y="412.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">Data: results/policies_cpu.json</text>
+<line x1="70" y1="358.0" x2="630" y2="358.0" stroke="#c2c2c2"/>
+<text x="62.0" y="362.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="70" y1="307.2" x2="630" y2="307.2" stroke="#e7e7e7"/>
+<text x="62.0" y="311.2" font-size="12" fill="#666666" text-anchor="end" font-weight="400">2</text>
+<line x1="70" y1="256.4" x2="630" y2="256.4" stroke="#e7e7e7"/>
+<text x="62.0" y="260.4" font-size="12" fill="#666666" text-anchor="end" font-weight="400">4</text>
+<line x1="70" y1="205.6" x2="630" y2="205.6" stroke="#e7e7e7"/>
+<text x="62.0" y="209.6" font-size="12" fill="#666666" text-anchor="end" font-weight="400">6</text>
+<line x1="70" y1="154.8" x2="630" y2="154.8" stroke="#e7e7e7"/>
+<text x="62.0" y="158.8" font-size="12" fill="#666666" text-anchor="end" font-weight="400">8</text>
+<line x1="70" y1="104.0" x2="630" y2="104.0" stroke="#e7e7e7"/>
+<text x="62.0" y="108.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10</text>
+<rect x="16" y="61" width="11" height="11" rx="2" fill="#257de0"/>
+<text x="33.0" y="71.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Mean</text>
+<rect x="76.4" y="61" width="11" height="11" rx="2" fill="#f47230"/>
+<text x="93.4" y="71.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Longest</text>
+<path d="M185.0 358.0V206.7q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#257de0"><title>First come, first served, Mean: 6.1</title></path>
+<text x="197.0" y="196.7" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">6.1</text>
+<path d="M211.0 358.0V153.8q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#f47230"><title>First come, first served, Longest: 8.2</title></path>
+<text x="223.0" y="143.8" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">8.2</text>
+<text x="210.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">First come, first served</text>
+<path d="M465.0 358.0V282.2q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#257de0"><title>Shortest first, Mean: 3.1</title></path>
+<text x="477.0" y="272.2" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">3.1</text>
+<path d="M491.0 358.0V154.1q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#f47230"><title>Shortest first, Longest: 8.2</title></path>
+<text x="503.0" y="144.1" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">8.2</text>
+<text x="490.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Shortest first</text>
+</svg>

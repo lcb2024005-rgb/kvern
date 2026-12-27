@@ -111,7 +111,7 @@ def describe(engine) -> dict:
         "processor": _processor(),
         "logical_cores": os.cpu_count(),
         "threads": torch.get_num_threads(),
-        "background_load_before": background_load(),
+        "background_load_now": background_load(),
         "gpu": _gpu(engine.model.device),
         "kv_cache_config": config.cache.model_dump(),
         "scheduler_config": config.scheduler.model_dump(),

@@ -97,7 +97,7 @@ def test_batching_modes_do_the_same_work_and_are_compared_in_pairs(run):
     assert set(rows["continuous"]) >= {"speed_against_static", "speed_against_compacting"}
     pairs = zip(rows["static"]["seconds"], rows["continuous"]["seconds"], strict=True)
     assert rows["continuous"]["speed_against_static"]["samples"] == [a / b for a, b in pairs]
-    for key in ("commit", "torch", "transformers", "python", "processor", "background_load_before"):
+    for key in ("commit", "torch", "transformers", "python", "processor", "background_load_now"):
         assert report[key] is not None, key
 
 
@@ -141,3 +141,26 @@ def test_prefix_reuse_grows_with_the_shared_part(run):
     )
     assert [row["reused_tokens"] for row in report["rows"]] == [0, 32, 64]
     assert all(len(row["ttft_ms"]["samples"]) == 5 for row in report["rows"])
+
+
+def test_the_gpu_check_runs_through(tiny_model, byte_tokenizer, monkeypatch, tmp_path):
+    """On a CPU, because these machines have no GPU. It must at least not fail on its own."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "benchmarks"))
+    script = import_module("gpu_check")
+    tiny_model.save_pretrained(tmp_path / "tiny")
+    byte_tokenizer.save_pretrained(tmp_path / "tiny")
+    config = {"model": {"name": str(tmp_path / "tiny")}, "cache": {"memory_budget_mb": 1}}
+    (tmp_path / "tiny.yaml").write_text(json.dumps(config))
+    monkeypatch.setattr(script, "oversized_cache", lambda *args: "RuntimeError: too large")
+    output = tmp_path / "gpu" / "check.json"
+    options = "--device cpu --dtypes float32 bfloat16 --rows 1 2 --contexts 32 --repeats 2"
+    files = ["--config", str(tmp_path / "tiny.yaml"), "--output", str(output)]
+    monkeypatch.setattr("sys.argv", ["gpu_check", *options.split(), "--new-tokens", "4", *files])
+    script.main()
+    full, half = json.loads(output.read_text())["formats"]
+    # The same format on the same device must give the same scores.
+    assert full["max_logit_difference"] == 0 and full["agreeing_tokens"] == [4, 4, 4]
+    assert half["dtype"] == "torch.bfloat16" and half["finite"]
+    assert half["max_logit_difference"] > 0
+    assert half["memory"]["weight_bytes"] * 2 == full["memory"]["weight_bytes"]
+    assert len(full["sampling"]) == 4 and len(full["decode"]) == 2
