@@ -2,10 +2,13 @@ from collections.abc import Iterator, Set
 from dataclasses import dataclass
 
 from kvern.config import EngineConfig, SamplingParams
-from kvern.generation.generator import GenerationResult, Generator
+from kvern.generation.generator import Generator
+from kvern.generation.result import GenerationResult
 from kvern.generation.stopping import FinishReason
 from kvern.models.executor import ModelExecutor
 from kvern.models.loader import eos_token_ids, load_model, load_tokenizer
+from kvern.scheduler.batching import ContinuousBatcher
+from kvern.scheduler.request import validate_all
 from kvern.tokenizer.tokenizer import Tokenizer
 
 
@@ -18,6 +21,7 @@ class Completion:
     ttft_s: float
     tpot_s: float | None
     kv_cache_bytes: int
+    queue_s: float
 
 
 class InferenceEngine:
@@ -53,13 +57,28 @@ class InferenceEngine:
         params: SamplingParams | list[SamplingParams] | None = None,
         chat: bool = True,
     ) -> list[Completion]:
-        """Run prompts together. `params` is one setting for all of them, or one for each."""
+        """Run prompts with continuous batching, and return results in the order given.
+
+        `params` is one setting for all of them, or one for each. At most
+        `scheduler.max_active_requests` run at once, and the rest wait their turn.
+        """
         params = self.config.generation if params is None else params
         if isinstance(params, SamplingParams):
             params = [params] * len(prompts)
         prompt_ids = [self._encode(prompt, chat) for prompt in prompts]
-        results = self.generator.generate_batch(prompt_ids, params)
-        return [self._completion(p, r) for p, r in zip(prompt_ids, results, strict=True)]
+        batcher = self.new_batcher()
+        validate_all(prompt_ids, params, batcher.executor)
+        requests = [batcher.submit(p, s) for p, s in zip(prompt_ids, params, strict=True)]
+        batcher.run()
+        return [self._completion(request.prompt_ids, request.result()) for request in requests]
+
+    def new_batcher(self) -> ContinuousBatcher:
+        """An empty running batch, for callers that submit requests over time."""
+        return ContinuousBatcher(
+            self.generator.executor,
+            self.generator.eos_token_ids,
+            self.config.scheduler.max_active_requests,
+        )
 
     def _completion(self, prompt_ids: list[int], result: GenerationResult) -> Completion:
         return Completion(
@@ -70,18 +89,21 @@ class InferenceEngine:
             ttft_s=result.ttft_s,
             tpot_s=result.tpot_s,
             kv_cache_bytes=result.kv_cache_bytes,
+            queue_s=result.queue_s,
         )
 
     def stream(
         self, prompt: str, params: SamplingParams | None = None, chat: bool = True
     ) -> Iterator[str]:
-        steps = self.generator.stream(self._encode(prompt, chat), params or self.config.generation)
-        return self._stream_text(steps)
+        token_ids = self.generator.stream(
+            self._encode(prompt, chat), params or self.config.generation
+        )
+        return self._stream_text(token_ids)
 
-    def _stream_text(self, steps) -> Iterator[str]:
+    def _stream_text(self, token_ids: Iterator[int]) -> Iterator[str]:
         detokenizer = self.tokenizer.detokenizer()
-        for step in steps:
-            if text := detokenizer.add(step.token_id):
+        for token_id in token_ids:
+            if text := detokenizer.add(token_id):
                 yield text
         if text := detokenizer.finish():
             yield text

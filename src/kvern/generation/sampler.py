@@ -1,12 +1,16 @@
 import torch
 
 from kvern.config import SamplingParams
+from kvern.exceptions import NumericalError
 from kvern.generation.logits import (
     apply_repetition_penalty,
     apply_temperature,
     apply_top_k,
     apply_top_p,
 )
+
+# Below this, dividing by the temperature could overflow, and the result is greedy anyway.
+MIN_TEMPERATURE = 1e-5
 
 
 class Sampler:
@@ -25,10 +29,12 @@ class Sampler:
         """Map logits [batch, vocab] and token history [batch, length] to token ids [batch]."""
         params = self.params
         logits = logits.float()
+        if not logits.isfinite().all():
+            raise NumericalError("the model produced NaN or infinite scores")
         if params.repetition_penalty != 1:
             previous_ids = previous_ids.to(logits.device)
             logits = apply_repetition_penalty(logits, previous_ids, params.repetition_penalty)
-        if params.temperature == 0:
+        if params.temperature <= MIN_TEMPERATURE:
             return logits.argmax(dim=-1)
         logits = apply_temperature(logits, params.temperature)
         logits = apply_top_k(logits, params.top_k)

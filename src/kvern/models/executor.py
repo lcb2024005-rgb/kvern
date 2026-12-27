@@ -15,6 +15,10 @@ class ModelExecutor:
     def max_context(self) -> int:
         return self.model.config.max_position_embeddings
 
+    @property
+    def vocab_size(self) -> int:
+        return self.model.config.vocab_size
+
     @torch.inference_mode()
     def forward(
         self,

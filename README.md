@@ -13,8 +13,8 @@ Kvern loads pretrained Qwen2.5 weights through Hugging Face and runs everything 
 | 0.1 | Load a real model | Done |
 | 0.2 | Own generation loop and sampling | Done |
 | 0.3 | KV-cached decoding | Done, using the Hugging Face cache object |
-| 0.4 | Batched inference | Done, static batches |
-| 0.5 | Continuous batching | Planned |
+| 0.4 | Batched inference | Done |
+| 0.5 | Continuous batching | Done |
 | 0.6 | Block-based cache memory and admission control | Planned |
 | 0.7 | HTTP API with streaming and cancellation | Planned |
 | 0.8 | Prometheus metrics and Grafana dashboards | Planned |
@@ -68,6 +68,9 @@ prompt -> tokenizer -> prefill -> sampler -> token -> text
 |---|---|
 | `engine.py` | Text in, text out |
 | `generation/generator.py` | The loop: prefill once, then decode one token at a time |
+| `scheduler/batching.py` | Continuous batching: one token per running request per step |
+| `scheduler/scheduler.py` | Decides which waiting requests get a slot |
+| `cache/batch_cache.py` | Adds and removes rows of the shared cache |
 | `generation/padding.py` | Pads prompts on the left, with attention masks and positions |
 | `generation/logits.py` | Repetition penalty, temperature, top-k, top-p |
 | `generation/sampler.py` | Chooses a token, with a seed per request |
@@ -79,7 +82,17 @@ prompt -> tokenizer -> prefill -> sampler -> token -> text
 
 Prompts of different lengths are padded on the left, and a mask hides the padding from attention. Each request keeps its own sampling settings, random state, token limit and end point.
 
-Batches are static: they start together, and a finished request holds its slot and its cache memory until the longest one is done. Continuous batching (0.5) is meant to remove that waste.
+Batching is continuous. Before every token, finished requests leave the batch and waiting ones take their slots, first come, first served. `max_active_requests` in the config sets the number of slots.
+
+```python
+batcher = engine.new_batcher()
+first = batcher.submit(engine.tokenizer.encode("The river"), SamplingParams(max_new_tokens=30))
+batcher.step()  # Every running request gets one token.
+second = batcher.submit(engine.tokenizer.encode("A mill"), SamplingParams(max_new_tokens=10))
+batcher.run()   # The second request joined while the first was running.
+```
+
+A failure ends only the requests it touched. They finish with the reason `error`, and the rest carry on.
 
 ## Tests
 
@@ -92,7 +105,8 @@ The main checks are:
 
 - Cached logits equal full recomputation at every position.
 - Greedy output equals Hugging Face `generate()`, token for token, with and without the cache.
-- Every request gives the same output in a batch as it does alone.
+- Every request gives the same output in a batch as it does alone, including with random arrivals.
+- Bad input, model failures and NaN scores never stall the other requests.
 - The cache memory formula equals the bytes a real cache holds.
 
 ## Benchmarks
@@ -126,10 +140,29 @@ The same eight requests, each with a 32-token prompt, run in batches of differen
 | 4 | 26.2 | 2.6x | 17.5 | 1.7x | 57% |
 | 8 | 34.9 | 3.4x | 26.4 | 2.5x | 57% |
 
-Larger batches raise throughput, but less when output lengths differ. In the mixed workload up to 43% of the slots hold requests that have already finished.
+These are static batches, which start and end together. Larger batches raise throughput, but less when output lengths differ. In the mixed workload up to 43% of the slots hold requests that have already finished.
 
 Tokens/s includes prefill. Figures use the median of two runs. Raw data is in [results/batching_cpu.json](results/batching_cpu.json).
 
 ```powershell
 .venv\Scripts\python benchmarks/benchmark_batching.py --output results/batching_cpu.json
 ```
+
+### Static against continuous batching
+
+Twelve requests that want between 4 and 40 tokens each, with four slots:
+
+| Batching | Tokens/s | Mean time to finish a request |
+|---|---:|---:|
+| Static | 10.0 | 8.6 s |
+| Continuous | 13.8 | 7.1 s |
+
+Continuous batching refills a slot as soon as its request finishes, which gives 1.4x the throughput here. Both produce the same tokens. Figures are the median of three alternating runs, and other programs were using the CPU. Raw data is in [results/continuous_cpu.json](results/continuous_cpu.json).
+
+```powershell
+.venv\Scripts\python benchmarks/benchmark_continuous.py --output results/continuous_cpu.json
+```
+
+## Learn the internals
+
+[Inference experiments](docs/experiments.md) is a guided set of small, separate examples: byte-pair encoding, rotary embeddings and attention, number formats and quantization, speculative decoding and tensor parallelism.

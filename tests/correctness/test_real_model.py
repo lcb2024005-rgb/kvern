@@ -51,3 +51,16 @@ def test_batched_output_matches_each_prompt_alone(engine):
     batched = engine.generator.generate_batch(ids, params)
     alone = [engine.generator.generate(i, p) for i, p in zip(ids, params, strict=True)]
     assert [r.token_ids for r in batched] == [r.token_ids for r in alone]
+
+
+def test_continuous_output_matches_each_prompt_alone(engine):
+    ids = [engine.tokenizer.encode_chat([{"role": "user", "content": p}]) for p in PROMPTS]
+    params = [SamplingParams(temperature=0, max_new_tokens=n) for n in (6, 20, 14)]
+    batcher = engine.new_batcher()
+    batcher.scheduler.max_active_requests = 2
+    requests = [batcher.submit(ids[0], params[0]), batcher.submit(ids[1], params[1])]
+    batcher.step()
+    requests.append(batcher.submit(ids[2], params[2]))  # Arrives while the others run.
+    batcher.run()
+    alone = [engine.generator.generate(i, p) for i, p in zip(ids, params, strict=True)]
+    assert [r.token_ids for r in requests] == [r.token_ids for r in alone]

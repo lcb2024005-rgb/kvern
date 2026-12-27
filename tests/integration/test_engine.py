@@ -3,6 +3,7 @@ import pytest
 from kvern.cli import main
 from kvern.config import EngineConfig, SamplingParams
 from kvern.engine import InferenceEngine
+from kvern.exceptions import InvalidRequestError
 from kvern.tokenizer.tokenizer import Tokenizer
 
 
@@ -52,3 +53,24 @@ def test_command_line_prints_every_prompt_in_order(engine, monkeypatch, capsys):
     main()
     out = capsys.readouterr().out
     assert out.index("[1] one") < out.index("[2] two")
+
+
+def test_batch_runs_no_more_than_the_configured_number_at_once(engine, monkeypatch):
+    rows = []
+    forward = engine.generator.executor.forward
+
+    def recording_forward(input_ids, *args, **kwargs):
+        rows.append(input_ids.shape[0])
+        return forward(input_ids, *args, **kwargs)
+
+    monkeypatch.setattr(engine.generator.executor, "forward", recording_forward)
+    engine.config = EngineConfig(scheduler={"max_active_requests": 2})
+    params = SamplingParams(temperature=0, max_new_tokens=3)
+    done = engine.generate_batch(["a", "b", "c", "d", "e"], params, chat=False)
+    assert [c.completion_tokens for c in done] == [3] * 5
+    assert max(rows) == 2
+
+
+def test_batch_error_names_the_bad_prompt(engine):
+    with pytest.raises(InvalidRequestError, match="prompt 2 of 2.*empty"):
+        engine.generate_batch(["a", ""], chat=False)
