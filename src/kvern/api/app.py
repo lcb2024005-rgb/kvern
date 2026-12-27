@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from collections.abc import AsyncIterator, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -49,6 +50,7 @@ def create_app(
             yield
         finally:
             await asyncio.to_thread(worker.stop)
+            tokenizing.shutdown(wait=False, cancel_futures=True)
 
     app = FastAPI(title="Kvern", lifespan=lifespan)
     app.state.worker = worker
@@ -59,12 +61,14 @@ def create_app(
 
     model_name = config.model.name
     started_at = time.time()
-    tokenizing = asyncio.Lock()
+    # A long text would hold up every other request, so this happens in a thread, one at a time.
+    tokenizing = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kvern-tokenizer")
 
-    async def encode(function: Callable, text) -> list[int]:
-        """Tokenize in a thread, as a long text would hold up every other request."""
-        async with tokenizing:
-            return await asyncio.to_thread(function, text)
+    async def encode(request: Request, function: Callable, text) -> list[int]:
+        """Tokenize, unless the client leaves before it is its turn."""
+        async with watch_disconnect(request.receive) as unless_gone:
+            loop = asyncio.get_running_loop()
+            return await unless_gone(loop.run_in_executor(tokenizing, function, text))
 
     def submit(prompt_ids: list[int], body: GenerateRequest | ChatRequest) -> Job:
         engine = worker.ready_engine()
@@ -99,8 +103,6 @@ def create_app(
                 while not ended:
                     text, ended = await unless_gone(job.read())
                     pieces.append(text)
-        except ClientDisconnect:
-            return Response(status_code=499)  # Nobody will see it. The number is for the logs.
         finally:
             if not ended:
                 worker.release(job)
@@ -116,7 +118,7 @@ def create_app(
         """Generate text for one prompt."""
         engine = worker.ready_engine()
         function = engine.encode if body.chat_template else engine.tokenizer.encode
-        job = submit(await encode(function, body.prompt), body)
+        job = submit(await encode(request, function, body.prompt), body)
 
         async def events(job: Job):
             ended = False
@@ -143,7 +145,7 @@ def create_app(
             message = f"the model {body.model!r} does not exist. This server runs {model_name!r}"
             raise HTTPException(404, message)
         messages = [message.as_template_input() for message in body.messages]
-        job = submit(await encode(engine.tokenizer.encode_chat, messages), body)
+        job = submit(await encode(request, engine.tokenizer.encode_chat, messages), body)
         created = int(time.time())
 
         def envelope(kind: str, choices: list[dict], **more) -> dict:
@@ -184,14 +186,14 @@ def create_app(
             }
             return envelope("chat.completion", [choice], usage=_usage(job))
 
-        return await respond(request, job, body.stream, events, answer)
+        return await respond(request, job, bool(body.stream), events, answer)
 
     @app.post("/v1/tokenize")
-    async def tokenize(body: TokenizeRequest) -> dict:
+    async def tokenize(body: TokenizeRequest, request: Request) -> dict:
         """Show the tokens a text is split into."""
         engine = worker.ready_engine()
         function = engine.encode if body.chat_template else engine.tokenizer.encode
-        token_ids = await encode(function, body.text)
+        token_ids = await encode(request, function, body.text)
         return {"token_ids": token_ids, "count": len(token_ids)}
 
     # --- Requests ---
@@ -300,6 +302,10 @@ def _add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(NotReadyError)
     async def unavailable(request: Request, error: NotReadyError):
         return error_response(503, str(error), "server_error", retry_after="5")
+
+    @app.exception_handler(ClientDisconnect)
+    async def client_left(request: Request, error: ClientDisconnect):
+        return Response(status_code=499)  # Nobody will see it. The number is for the logs.
 
     @app.exception_handler(HTTPException)
     async def http_error(request: Request, error: HTTPException):

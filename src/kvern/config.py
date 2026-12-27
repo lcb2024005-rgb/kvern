@@ -2,7 +2,18 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+
+
+def _refuse_bool(value):
+    # Python counts True as the number 1, so a mix-up would otherwise go unnoticed.
+    if isinstance(value, bool):
+        raise ValueError("Input should be a number, not true or false")
+    return value
+
+
+Integer = Annotated[int, BeforeValidator(_refuse_bool)]
+Number = Annotated[float, BeforeValidator(_refuse_bool)]
 
 
 class _Strict(BaseModel):
@@ -18,12 +29,12 @@ class ModelConfig(_Strict):
 
 
 class SamplingParams(_Strict):
-    max_new_tokens: int = Field(256, ge=1)
-    temperature: float = Field(0.7, ge=0, description="0 means greedy decoding")
-    top_k: int = Field(50, ge=0, description="0 disables the filter")
-    top_p: float = Field(0.9, gt=0, le=1, description="1 disables the filter")
-    repetition_penalty: float = Field(1.0, ge=0.1, le=10, description="1 disables the penalty")
-    seed: int | None = Field(None, ge=0, lt=2**63)
+    max_new_tokens: Integer = Field(256, ge=1)
+    temperature: Number = Field(0.7, ge=0, description="0 means greedy decoding")
+    top_k: Integer = Field(50, ge=0, description="0 disables the filter")
+    top_p: Number = Field(0.9, gt=0, le=1, description="1 disables the filter")
+    repetition_penalty: Number = Field(1.0, ge=0.1, le=10, description="1 disables the penalty")
+    seed: Integer | None = Field(None, ge=0, lt=2**63)
     stop: tuple[Annotated[str, Field(min_length=1, max_length=200)], ...] = Field(
         (), max_length=8, description="Texts that end the output. They are not included in it"
     )

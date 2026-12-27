@@ -140,6 +140,19 @@ def test_a_failed_open_returns_the_shared_blocks_it_found():
     assert cache.available_blocks == 4
 
 
+def test_a_failed_open_keeps_the_beginning_of_the_prefix_longest():
+    cache = make_cache(blocks=5)
+    prompt = list(range(13))
+    first = cache.open(prompt, 13)
+    fill(cache, first, prompt)
+    cache.close(first)  # Leaves three reusable blocks and two empty ones.
+    blocker = cache.open([90], 4)
+    assert cache.open(prompt, 20) is None
+    cache.close(blocker)
+    cache.close(cache.open([91], 12))  # Takes the empty blocks and recycles one more.
+    assert cache.open(prompt, 13).length == 8
+
+
 def test_prefix_reuse_can_be_turned_off():
     cache = make_cache(prefix_caching=False)
     first = cache.open(list(range(9)), 9)

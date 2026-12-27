@@ -39,7 +39,10 @@ class ContinuousBatcher:
         return self.scheduler.has_work
 
     def submit(self, prompt_ids: list[int], params: SamplingParams) -> Request:
-        """Queue a request. Raises if it could never run, or if the queue is full."""
+        """Queue a request. Raises if it could never run, or if the queue is full.
+
+        This level knows only tokens. For stop texts, use `InferenceEngine.start()`.
+        """
         request = Request(prompt_ids, params)
         request.validate(self.executor, self.cache)
         self.scheduler.submit(request)

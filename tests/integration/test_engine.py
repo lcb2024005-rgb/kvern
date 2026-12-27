@@ -93,6 +93,33 @@ def test_completion_finds_a_stop_text_that_nobody_has_read_yet(engine):
     engine.batcher.run()
     done = generation.completion()
     assert (done.text, done.finish_reason) == ("", "stop")
+    # The stop text ended the work too, not only the text.
+    assert done.completion_tokens == 1
+    assert engine.generate("hello", params, chat=False).completion_tokens == 1
+    assert is_idle(engine)
+
+
+def test_a_failed_decoder_ends_only_its_own_request(engine, monkeypatch):
+    expected = engine.generate("one", chat=False)
+    good = engine.start(engine.encode("one", chat=False))
+    bad = engine.start(engine.encode("two", chat=False))
+    monkeypatch.setattr(bad._stream, "add", lambda token_id: 1 / 0)
+    engine.batcher.run()
+    assert good.completion().text == expected.text
+    assert bad.read() == ""
+    assert (bad.done, bad.finish_reason) == (True, "error")
+    with pytest.raises(ZeroDivisionError):
+        bad.completion()
+    assert is_idle(engine)
+
+
+def test_a_decoder_that_fails_after_a_cancellation_is_reported(engine, monkeypatch):
+    generation = engine.start(engine.encode("one", chat=False))
+    engine.batcher.step()
+    engine.batcher.end(generation.request)
+    monkeypatch.setattr(generation._stream, "finish", lambda: 1 / 0)
+    generation.read()
+    assert (generation.done, generation.finish_reason) == (True, "error")
 
 
 def test_completion_is_refused_while_running(engine):

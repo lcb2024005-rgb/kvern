@@ -98,7 +98,7 @@ class KVCache:
         shared, digest = self._find_prefix(prompt_ids)
         new = self.allocator.allocate(self.blocks_for(max_tokens) - len(shared))
         if new is None:
-            self.allocator.release(shared)
+            self._release(shared)
             return None
         reused = prompt_ids[: len(shared) * self.block_size]
         return Sequence(self, shared + new, list(reused), digest)
@@ -118,10 +118,13 @@ class KVCache:
 
     def close(self, sequence: Sequence) -> None:
         """Give the blocks back. Calling it again does nothing."""
-        # Release the end first: a prefix is only useful together with what precedes it, so
-        # its beginning should be recycled last.
-        self.allocator.release(sequence.blocks[::-1])
+        self._release(sequence.blocks)
         sequence.blocks = []
+
+    def _release(self, blocks: list[int]) -> None:
+        # The end goes first: a prefix is only useful together with what precedes it, so its
+        # beginning should be recycled last.
+        self.allocator.release(blocks[::-1])
 
     def view(self, sequences: list[Sequence], new_tokens: list[int]) -> "CacheView":
         return CacheView(self, sequences, new_tokens)

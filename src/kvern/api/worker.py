@@ -47,13 +47,13 @@ class Job:
     """One request on its way through the server.
 
     Finished jobs can be looked up for a while. They keep only a `JobView` and the text that
-    their reader has not fetched yet. Prompt, tokens and tensors are let go at the end.
+    their reader has not fetched yet. Prompt, settings, tokens and tensors are let go at the end.
     """
 
     def __init__(self, prompt_ids: list[int], params: SamplingParams):
         self.id = f"req_{uuid4().hex}"
         self.prompt_ids = prompt_ids
-        self.params = params
+        self.params: SamplingParams | None = params
         self.created_at = perf_counter()
         self.generation: Generation | None = None
         self.error: Exception | None = None
@@ -105,7 +105,7 @@ class Job:
         with self._lock:
             self._final = self._describe()
             self.generation = None
-            self.prompt_ids = []
+            self.prompt_ids, self.params = [], None  # Stop texts are private too.
         if self.error is not None:
             clear_tracebacks(self.error)
         return self._final
@@ -151,7 +151,8 @@ class EngineWorker:
         metrics: Metrics | None = None,
         on_load_failure: Callable[[], None] = lambda: None,
     ):
-        self.state: Literal["loading", "ready", "failed", "stopped"] = "loading"
+        self.state: Literal["loading", "ready", "failed", "stopping", "stopped"]
+        self.state = "loading"
         self.engine: InferenceEngine | None = None
         self._load = load
         self._max_waiting = max_waiting
@@ -176,6 +177,8 @@ class EngineWorker:
         """End all jobs and wait for the thread."""
         with self._news:
             self._stopping = True
+            if self.state in ("loading", "ready"):
+                self.state = "stopping"
             self._news.notify()
         if self._thread.is_alive():
             self._thread.join(timeout)
@@ -205,7 +208,7 @@ class EngineWorker:
         }
 
     def ready_engine(self) -> InferenceEngine:
-        if self.state != "ready" or self._stopping:
+        if self.state != "ready":
             raise NotReadyError(f"the server is not ready: {self.state}")
         return self.engine
 
@@ -252,8 +255,10 @@ class EngineWorker:
             self.state = "failed"
             self._on_load_failure()
             return
-        self.state = "ready"
-        logger.info("ready")
+        with self._news:
+            if not self._stopping:
+                self.state = "ready"
+                logger.info("ready")
         while self._collect_news():
             try:
                 self._step()
@@ -261,8 +266,8 @@ class EngineWorker:
                 # `step()` contains model failures itself, so this is a bug. Drop the current
                 # work, whose state is now unknown, and keep serving.
                 logger.exception("unexpected error in the engine loop")
-                self._end_everything(error)
-        self._end_everything(NotReadyError("the server is shutting down"))
+                self._fail_started(error)
+        self._fail_everything(NotReadyError("the server is shutting down"))
         self.state = "stopped"
 
     def _collect_news(self) -> bool:
@@ -313,10 +318,17 @@ class EngineWorker:
                 del self._jobs[self._finished.popleft()]
         job.publish(text, ended=True)
 
-    def _end_everything(self, error: Exception) -> None:
-        self.engine.batcher.fail_all(error)
+    def _fail_started(self, error: Exception) -> None:
+        """End all jobs that the engine knows of. Those in the inbox still have their chance."""
+        if self._active:
+            self.engine.batcher.fail_all(error)
+        jobs, self._active = self._active, []
+        for job in jobs:
+            self._finish(job, error=error)
+
+    def _fail_everything(self, error: Exception) -> None:
+        self._fail_started(error)
         with self._news:
-            jobs = self._active + self._inbox
-            self._active, self._inbox = [], []
+            jobs, self._inbox = self._inbox, []
         for job in jobs:
             self._finish(job, error=error)

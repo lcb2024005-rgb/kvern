@@ -27,26 +27,29 @@ class Completion:
 
 
 class Generation:
-    """A request together with the text it has produced so far."""
+    """A request together with the text it has produced so far.
 
-    def __init__(self, batcher: ContinuousBatcher, tokenizer: Tokenizer, request: Request):
+    Every token is turned into text as soon as it is chosen, whether or not anybody reads. A
+    stop text therefore always ends the work, and a failure here affects only this request.
+    """
+
+    def __init__(self, tokenizer: Tokenizer, request: Request):
         self.request = request
         self.text = ""
-        self._batcher = batcher
         self._stream = TextStream(tokenizer, request.params.stop)
         self._decoded = 0  # How many tokens are part of `text` by now.
         self._returned = 0  # How much of `text` has been returned by `read()`.
         self._complete = False  # True once `text` can no longer grow.
         self.done = False  # True once `read()` has returned the last of the text.
+        request.on_token = self._decode
 
     @property
     def finish_reason(self) -> FinishReason | None:
-        # The token that completes a stop text may also be the last one allowed.
-        return "stop" if self._stream.stopped else self.request.finish_reason
+        return self.request.finish_reason
 
     def read(self) -> str:
         """Return the text of tokens that arrived since the last call. Never waits."""
-        self._decode()
+        self._catch_up()
         new = self.text[self._returned :]
         self._returned = len(self.text)
         self.done = self._complete
@@ -54,19 +57,33 @@ class Generation:
 
     def _decode(self) -> None:
         """Bring `text` up to date with the tokens, and end the request at a stop text."""
-        while self._decoded < len(self.request.token_ids) and not self._stream.stopped:
-            self.text += self._stream.add(self.request.token_ids[self._decoded])
-            self._decoded += 1
-        if self._stream.stopped:
-            self._batcher.end(self.request, "stop")
+        request = self.request
+        if self._complete:
+            return
+        if request.error is None:
+            while self._decoded < len(request.token_ids) and not self._stream.stopped:
+                self.text += self._stream.add(request.token_ids[self._decoded])
+                self._decoded += 1
+            if request.finished:
+                self.text += self._stream.finish()
+            if self._stream.stopped:
+                # Also when this token was the last one allowed.
+                request.finish_reason = "stop"
+        if request.finished:
             self._complete = True
-        elif self.request.finished and not self._complete:
-            self.text += self._stream.finish()
+            request.on_token = None
+
+    def _catch_up(self) -> None:
+        """Release the text that was held back, if the request ended without a new token."""
+        try:
+            self._decode()
+        except Exception as error:
+            self.request.fail(error)
             self._complete = True
 
     def completion(self) -> Completion:
         """Summarise a finished generation, or raise the error that ended it."""
-        self._decode()
+        self._catch_up()
         result = self.request.result()
         return Completion(
             text=self.text,
@@ -118,7 +135,7 @@ class InferenceEngine:
     def start(self, prompt_ids: list[int], params: SamplingParams | None = None) -> Generation:
         """Queue a request. Something must call `batcher.step()` for it to make progress."""
         request = self.batcher.submit(prompt_ids, params or self.config.generation)
-        return Generation(self.batcher, self.tokenizer, request)
+        return Generation(self.tokenizer, request)
 
     def stream(
         self, prompt: str, params: SamplingParams | None = None, chat: bool = True

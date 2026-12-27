@@ -1,4 +1,4 @@
-from collections.abc import Set
+from collections.abc import Callable, Set
 from itertools import count, pairwise
 from time import perf_counter
 
@@ -33,6 +33,7 @@ class Request:
         self.submitted_at = perf_counter()
         self.admitted_at: float | None = None
         self.token_times: list[float] = []
+        self.on_token: Callable[[], None] | None = None  # Called after each token. May end it.
 
         self._sampler = Sampler(params)
         self._history: torch.Tensor | None = None  # Prompt and output, for penalties.
@@ -56,7 +57,8 @@ class Request:
                     f"token id {token_id!r} is not an integer from 0 to {executor.vocab_size - 1}"
                 )
         described = (
-            f"prompt ({len(self.prompt_ids)}) plus max_new_tokens ({self.params.max_new_tokens})"
+            f"the prompt of {len(self.prompt_ids)} tokens "
+            f"plus up to {self.params.max_new_tokens} new ones"
         )
         needed = len(self.prompt_ids) + self.params.max_new_tokens
         if needed > executor.max_context:
@@ -81,6 +83,8 @@ class Request:
         self.finish_reason = finish_reason(
             token_id, len(self.token_ids), self.params.max_new_tokens, eos_token_ids
         )
+        if self.on_token is not None:
+            self.on_token()
 
     def fail(self, error: Exception) -> None:
         clear_tracebacks(error)
