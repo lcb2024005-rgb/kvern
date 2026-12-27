@@ -16,8 +16,8 @@ Kvern has its own Qwen2 forward pass, block-based KV cache with prefix reuse, co
 | 0.4 | Batched inference | Done |
 | 0.5 | Continuous batching | Done |
 | 0.6 | Block-based KV cache, prefix reuse and admission control | Done |
-| 0.7 | HTTP API with streaming and cancellation | Planned |
-| 0.8 | Prometheus metrics and Grafana dashboards | Planned |
+| 0.7 | HTTP API with streaming, cancellation and overload protection | Done |
+| 0.8 | Prometheus metrics, Grafana dashboard and structured logs | Done |
 
 Kvern has only been run on a CPU so far. The CUDA code path and `configs/rtx2050.yaml` are untested on real hardware.
 
@@ -55,6 +55,17 @@ answers = engine.generate_batch(
 )
 ```
 
+### Server
+
+```powershell
+.venv\Scripts\kvern-server --config configs/cpu.yaml
+```
+
+Open http://127.0.0.1:8000 for a chat page that also shows what the server is doing. OpenAI clients work with the base URL `http://127.0.0.1:8000/v1`.
+
+- [HTTP API](docs/api.md): endpoints, streaming, cancelling, errors and access
+- [Observability](docs/observability.md): metrics, dashboard and logs
+
 ## How it works
 
 [How Kvern works](docs/internals.md) follows a request through the engine and explains the main choices.
@@ -70,6 +81,8 @@ answers = engine.generate_batch(
 | `scheduler/batching.py` | Continuous batching: one token per running request per step |
 | `generation/sampler.py` | Chooses a token, with a seed per request |
 | `tokenizer/text_stream.py` | Tokens to text, ending at stop texts |
+| `api/worker.py` | The thread that owns the engine, and its link to the web server |
+| `api/app.py` | HTTP endpoints |
 | `generation/generator.py` | A plain loop with static batches, as the baseline for tests and benchmarks |
 
 You can also drive the engine step by step:

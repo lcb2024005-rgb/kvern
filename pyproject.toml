@@ -4,11 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "kvern"
-version = "0.6.0"
+version = "0.8.0"
 description = "A small LLM inference engine and server with a block-based KV cache and continuous batching"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "fastapi>=0.115",
+    "prometheus_client",
     "torch>=2.6",
     "transformers>=5.27",
     "huggingface_hub",
@@ -16,16 +18,21 @@ dependencies = [
     "numpy",
     "pydantic>=2",
     "pyyaml",
+    "uvicorn>=0.30",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+dev = ["httpx", "pytest", "ruff"]
 
 [project.scripts]
 kvern = "kvern.cli:main"
+kvern-server = "kvern.api.__main__:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+kvern = ["api/page.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

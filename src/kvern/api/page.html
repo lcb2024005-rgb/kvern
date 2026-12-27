@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kvern</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent);
+    --soft: color-mix(in srgb, currentColor 6%, transparent); --accent: #b4632a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-rows: auto 1fr auto;
+    font: 16px/1.5 system-ui, sans-serif; }
+  header, main > *, form { width: min(100%, 48rem); margin-inline: auto; padding-inline: 1rem; }
+  header { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; align-items: baseline;
+    padding-block: .75rem; font-size: .875rem; }
+  h1 { font-size: 1.125rem; margin: 0; }
+  dl { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; }
+  dl div { display: flex; gap: .35rem; }
+  dt { opacity: .7; } dd { margin: 0; font-variant-numeric: tabular-nums; }
+  main { overflow-y: auto; border-block: 1px solid var(--line); padding-block: 1rem; }
+  .message { margin-bottom: 1rem; }
+  .message p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .user p { background: var(--soft); border-radius: .5rem; padding: .5rem .75rem; }
+  .note { font-size: .8125rem; opacity: .75; }
+  .error { color: light-dark(#a11, #f88); opacity: 1; }
+  form { display: grid; grid-template-columns: 1fr auto; gap: .5rem; padding-block: .75rem; }
+  textarea, input, button { font: inherit; border-radius: .5rem; border: 1px solid var(--line);
+    padding: .5rem .75rem; background: transparent; color: inherit; }
+  textarea { resize: none; height: 4.5rem; }
+  button { background: var(--accent); color: #fff; border-color: transparent; cursor: pointer;
+    min-width: 5rem; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #key-row { grid-column: 1 / -1; }
+  #key-row input { width: 100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Kvern</h1>
+  <dl>
+    <div><dt>Status</dt><dd id="state">connecting</dd></div>
+    <div><dt>Running</dt><dd id="running">–</dd></div>
+    <div><dt>Waiting</dt><dd id="waiting">–</dd></div>
+    <div><dt>KV cache in use</dt><dd id="cache">–</dd></div>
+  </dl>
+</header>
+<main id="chat" aria-live="polite"><p class="note" id="hello">Ask something to begin.</p></main>
+<form id="form">
+  <label id="key-row" hidden>API key
+    <input id="key" type="password" autocomplete="off"></label>
+  <textarea id="prompt" aria-label="Message" placeholder="Message" required></textarea>
+  <button id="send">Send</button>
+</form>
+<script>
+const $ = id => document.getElementById(id);
+const messages = [];
+let running = null;  // Aborts the current answer.
+let model = null;
+
+const headers = () => {
+  const all = {"content-type": "application/json"};
+  if ($("key").value) all.authorization = "Bearer " + $("key").value;
+  return all;
+};
+
+async function refresh() {
+  try {
+    const reply = await fetch("/stats", {headers: headers()});
+    if (reply.status === 401) {
+      $("key-row").hidden = false;
+      $("state").textContent = "needs an API key";
+      return;
+    }
+    const stats = await reply.json();
+    model = stats.model;
+    $("state").textContent = stats.state;
+    if (stats.kv_cache) {
+      $("running").textContent = `${stats.running_requests} of ${stats.max_active_requests}`;
+      $("waiting").textContent = stats.waiting_requests;
+      const {used_blocks: used, total_blocks: total} = stats.kv_cache;
+      $("cache").textContent = `${Math.round(100 * used / total)}%`;
+    }
+  } catch {
+    $("state").textContent = "not reachable";
+  }
+}
+
+function add(role) {
+  $("hello")?.remove();
+  const box = document.createElement("div");
+  box.className = "message " + role;
+  const text = document.createElement("p"), note = document.createElement("div");
+  note.className = "note";
+  box.append(text, note);
+  $("chat").append(box);
+  return {text, note};
+}
+
+async function* events(body) {
+  const decoder = new TextDecoderStream();
+  let rest = "";
+  for await (const part of streamOf(body.pipeThrough(decoder))) {
+    const blocks = (rest + part).split("\n\n");
+    rest = blocks.pop();
+    for (const block of blocks)
+      if (block.startsWith("data: ") && block !== "data: [DONE]") yield JSON.parse(block.slice(6));
+  }
+}
+
+async function* streamOf(stream) {
+  const reader = stream.getReader();
+  for (;;) {
+    const {done, value} = await reader.read();
+    if (done) return;
+    yield value;
+  }
+}
+
+async function ask(prompt) {
+  add("user").text.textContent = prompt;
+  messages.push({role: "user", content: prompt});
+  const {text, note} = add("assistant");
+  const started = performance.now();
+  let first = null, usage = null, reason = null;
+  running = new AbortController();
+  $("send").textContent = "Stop";
+  try {
+    const reply = await fetch("/v1/chat/completions", {
+      method: "POST", headers: headers(), signal: running.signal,
+      body: JSON.stringify({model, messages, stream: true, stream_options: {include_usage: true}}),
+    });
+    if (!reply.ok) throw new Error((await reply.json()).error.message);
+    for await (const event of events(reply.body)) {
+      if (event.error) throw new Error(event.error.message);
+      const choice = event.choices[0];
+      if (choice?.delta.content) {
+        first ??= performance.now();
+        const follow = $("chat").scrollHeight - $("chat").scrollTop - $("chat").clientHeight < 80;
+        text.textContent += choice.delta.content;
+        if (follow) $("chat").scrollTop = $("chat").scrollHeight;
+      }
+      reason = choice?.finish_reason ?? reason;
+      usage = event.usage ?? usage;
+    }
+    const seconds = (performance.now() - (first ?? started)) / 1000;
+    const parts = [`${usage.completion_tokens} tokens`];
+    if (first) parts.push(`first after ${((first - started) / 1000).toFixed(2)} s`);
+    if (usage.completion_tokens > 1)
+      parts.push(`${((usage.completion_tokens - 1) / seconds).toFixed(1)} tokens/s`);
+    if (usage.prompt_tokens_details.cached_tokens)
+      parts.push(`${usage.prompt_tokens_details.cached_tokens} prompt tokens reused`);
+    if (reason === "length") parts.push("cut off at the token limit");
+    note.textContent = parts.join(" · ");
+  } catch (error) {
+    const stopped = error.name === "AbortError";
+    note.textContent = stopped ? "stopped" : error.message;
+    note.classList.toggle("error", !stopped);
+  }
+  // Keep the turns alternating, also when an answer was stopped or failed.
+  if (text.textContent) messages.push({role: "assistant", content: text.textContent});
+  else messages.pop();
+  running = null;
+  $("send").textContent = "Send";
+  refresh();
+}
+
+$("form").addEventListener("submit", event => {
+  event.preventDefault();
+  if (running) return running.abort();
+  const prompt = $("prompt").value.trim();
+  if (!prompt) return;
+  $("prompt").value = "";
+  ask(prompt);
+});
+// While an answer is coming, the empty text box must not stop the Stop button.
+$("send").addEventListener("click", event => {
+  if (running) { event.preventDefault(); running.abort(); }
+});
+$("prompt").addEventListener("keydown", event => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    if (!running) $("form").requestSubmit();
+  }
+});
+$("key").addEventListener("change", refresh);
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>

@@ -42,11 +42,21 @@ class SchedulerConfig(_Strict):
     max_prefill_tokens: int = Field(512, ge=1, description="Prompt tokens computed per step")
 
 
+class ServerConfig(_Strict):
+    host: str = Field("127.0.0.1", description="0.0.0.0 accepts connections from other machines")
+    port: int = Field(8000, ge=0, le=65535)
+    max_body_bytes: int = Field(1_000_000, ge=1, description="Larger requests are refused")
+    send_timeout_s: float = Field(30, gt=0, description="Give up on a client that stops reading")
+    log_format: Literal["text", "json"] = "text"
+    shutdown_timeout_s: int = Field(10, ge=1, description="Time to finish requests when stopping")
+
+
 class EngineConfig(_Strict):
     model: ModelConfig = ModelConfig()
     generation: SamplingParams = SamplingParams()
     cache: CacheConfig = CacheConfig()
     scheduler: SchedulerConfig = SchedulerConfig()
+    server: ServerConfig = ServerConfig()
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> "EngineConfig":
