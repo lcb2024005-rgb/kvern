@@ -1,0 +1,7 @@
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: kvern
+    static_configs:
+      - targets: ["kvern:8000"]

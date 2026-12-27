@@ -18,6 +18,7 @@ Kvern has its own Qwen2 forward pass, block-based KV cache with prefix reuse, co
 | 0.6 | Block-based KV cache, prefix reuse and admission control | Done |
 | 0.7 | HTTP API with streaming, cancellation and overload protection | Done |
 | 0.8 | Prometheus metrics, Grafana dashboard and structured logs | Done |
+| 1.0 | Docker image, automatic tests, load test and comparison with Hugging Face | Done |
 
 Kvern has only been run on a CPU so far. The CUDA code path and `configs/rtx2050.yaml` are untested on real hardware.
 
@@ -66,6 +67,15 @@ Open http://127.0.0.1:8000 for a chat page that also shows what the server is do
 - [HTTP API](docs/api.md): endpoints, streaming, cancelling, errors and access
 - [Observability](docs/observability.md): metrics, dashboard and logs
 
+### Docker
+
+```powershell
+docker compose up --build                          # the server
+docker compose --profile monitoring up --build     # also Prometheus and Grafana
+```
+
+The first start downloads the model into a volume, so later starts are quick. All ports are open to this computer only. [compose.yaml](compose.yaml) says what to change before opening them to others.
+
 ## How it works
 
 [How Kvern works](docs/internals.md) follows a request through the engine and explains the main choices.
@@ -110,7 +120,7 @@ The main checks are:
 
 ## Benchmarks
 
-Qwen2.5-0.5B-Instruct in FP32 on an Intel i7-1260P laptop CPU. Compared modes take turns, so that changes in machine speed affect both. Other programs were running, so compare the ratios rather than the absolute numbers. The raw data is in [results](results). Each script checks that all modes produce the same tokens.
+Qwen2.5-0.5B-Instruct in FP32 on an Intel i7-1260P laptop CPU. Compared modes take turns, so that changes in machine speed affect both. Other programs were running, so compare the ratios rather than the absolute numbers. The raw data is in [results](results). The scripts that compare modes check that all of them produce the same tokens.
 
 **KV cache.** Without one, each new token costs as much as reading the whole text again.
 
@@ -145,7 +155,19 @@ With one slot the two modes do the same work, so it was measured once.
 | One request | 6.0 | 6.0 |
 | Four requests of 8 to 24 tokens | 9.0 | 8.8 |
 
+**Load.** Chat requests with a shared system prompt and up to 24 output tokens arrive at random moments for 30 seconds. The server runs four at once and lets eight more wait.
+
+| Requests/s | Sent | Refused | Tokens/s | TTFT p50 / p95 / p99 | Time per token p50 / p95 / p99 | Total p50 / p95 / p99 |
+|---:|---:|---:|---:|---|---|---|
+| 0.25 | 6 | 0 | 4.1 | 0.29 / 0.72 / 0.72 s | 238 / 298 / 298 ms | 2.4 / 5.3 / 5.3 s |
+| 0.5 | 15 | 0 | 6.5 | 0.50 / 1.29 / 1.29 s | 230 / 307 / 307 ms | 2.8 / 6.8 / 6.8 s |
+| 1 | 26 | 0 | 9.5 | 0.49 / 2.47 / 2.70 s | 232 / 314 / 372 ms | 3.0 / 5.4 / 6.5 s |
+| 2 | 58 | 14 | 11.2 | 4.51 / 10.67 / 10.83 s | 263 / 525 / 705 ms | 7.1 / 14.4 / 15.7 s |
+
+Up to 1 request/s the server keeps up. At 2 it is overloaded: the queue fills, waiting dominates, and further requests are refused at once with status 429. No request failed. With so few requests, p95 and p99 are close to the slowest one seen, so treat them as rough.
+
 ```powershell
+.venv\Scripts\python benchmarks/load_test.py --rates 0.25 0.5 1 2     # needs a running server
 .venv\Scripts\python benchmarks/benchmark_kv_cache.py
 .venv\Scripts\python benchmarks/benchmark_batching.py
 .venv\Scripts\python benchmarks/benchmark_prefix_cache.py

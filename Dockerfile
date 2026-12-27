@@ -1,0 +1,28 @@
+# CPU by default. For an NVIDIA GPU, build with:
+#   docker build --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cu128 -t kvern .
+FROM python:3.13-slim
+
+ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
+
+# The wheel comes from the index that has the wanted build, and what it needs from PyPI, because
+# downloads of the other packages from the PyTorch index can hang.
+RUN pip install --no-cache-dir --no-deps "torch==2.16.0" --index-url ${TORCH_INDEX} && pip install --no-cache-dir "torch==2.16.0"
+
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir .
+COPY configs ./configs
+
+RUN useradd --create-home kvern && mkdir /models && chown kvern /models
+USER kvern
+ENV HF_HOME=/models PYTHONUNBUFFERED=1
+VOLUME /models
+EXPOSE 8000
+
+# The first start downloads the model, which can take several minutes.
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15m --start-interval=2s \
+    CMD ["python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/ready', timeout=4)"]
+
+ENTRYPOINT ["kvern-server", "--host", "0.0.0.0", "--log-format", "json"]
+CMD ["--config", "configs/cpu.yaml"]

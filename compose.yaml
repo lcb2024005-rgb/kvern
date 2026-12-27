@@ -1,0 +1,41 @@
+# Only the server:        docker compose up --build
+# With the dashboards:    docker compose --profile monitoring up --build
+#
+# If a port is taken, set KVERN_PORT, PROMETHEUS_PORT or GRAFANA_PORT.
+#
+# Every port is published to this computer only. Before opening them to a network, set
+# KVERN_API_KEY and put a proxy with TLS in front.
+services:
+  kvern:
+    build: .
+    image: kvern
+    ports: ["127.0.0.1:${KVERN_PORT:-8000}:8000"]
+    environment:
+      KVERN_API_KEY: ${KVERN_API_KEY:-}
+    volumes: ["models:/models"]
+    stop_grace_period: 45s
+    restart: on-failure:3
+
+  prometheus:
+    profiles: [monitoring]
+    image: prom/prometheus:v3.5.0
+    ports: ["127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"]
+    volumes: ["./deploy/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+
+  grafana:
+    profiles: [monitoring]
+    image: grafana/grafana:12.1.0
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3000}:3000"]
+    environment:
+      # Look without signing in. Changing anything needs the admin account.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /dashboards/kvern.json
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/dashboards:ro
+
+volumes:
+  models:
