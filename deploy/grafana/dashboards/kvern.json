@@ -21,7 +21,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "Accepting requests",
+      "title": "Ready",
       "type": "stat",
       "description": "",
       "datasource": {
@@ -186,7 +186,7 @@
     },
     {
       "id": 5,
-      "title": "Prompt tokens reused",
+      "title": "Prompt reuse",
       "type": "stat",
       "description": "Share of prompt tokens that came from the prefix cache, over the time shown.",
       "datasource": {

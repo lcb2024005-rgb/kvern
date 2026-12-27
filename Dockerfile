@@ -9,9 +9,14 @@ ARG TORCH_INDEX=https://download.pytorch.org/whl/cpu
 RUN pip install --no-cache-dir --no-deps "torch==2.16.0" --index-url ${TORCH_INDEX} && pip install --no-cache-dir "torch==2.16.0"
 
 WORKDIR /app
-COPY pyproject.toml README.md ./
+# Install the dependencies with an empty package first. They then stay cached when only the
+# source changes.
+COPY pyproject.toml ./
+RUN mkdir -p src/kvern && touch README.md src/kvern/__init__.py \
+    && pip install --no-cache-dir . && pip uninstall --yes kvern
+COPY README.md ./
 COPY src ./src
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir --no-deps .
 COPY configs ./configs
 
 RUN useradd --create-home kvern && mkdir /models && chown kvern /models
