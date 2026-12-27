@@ -56,7 +56,7 @@ Requests join and leave between any two steps. This is continuous batching. A st
 
 ## Text
 
-Tokens are not characters: an emoji may span several. `TextStream` holds back incomplete characters. It also holds back text that might be the beginning of a stop text, so that no part of a stop text is ever sent.
+Tokens are not characters: an emoji may span several. `TextStream` holds back incomplete characters. It also holds back text that might be the beginning of a stop text, so that no part of a stop text is ever sent. This happens as soon as a token is chosen, whether or not anybody reads, so a stop text always ends the work too.
 
 ## Failures
 

@@ -33,7 +33,9 @@ class Request:
         self.submitted_at = perf_counter()
         self.admitted_at: float | None = None
         self.token_times: list[float] = []
-        self.on_token: Callable[[], None] | None = None  # Called after each token. May end it.
+        # Called after each token. It may end the request, or fail it by raising.
+        self.on_token: Callable[[], None] | None = None
+        self.tokens_counted = 0  # How many of `token_ids` the metrics have seen.
 
         self._sampler = Sampler(params)
         self._history: torch.Tensor | None = None  # Prompt and output, for penalties.
@@ -63,8 +65,7 @@ class Request:
         needed = len(self.prompt_ids) + self.params.max_new_tokens
         if needed > executor.max_context:
             raise InvalidRequestError(
-                f"{described} is {needed} tokens, "
-                f"but the model's context length is {executor.max_context}"
+                f"{described} is {needed} tokens, but the context length is {executor.max_context}"
             )
         if cache and cache.blocks_for(self.max_cached_tokens) > cache.num_blocks:
             raise InvalidRequestError(
@@ -84,12 +85,21 @@ class Request:
             token_id, len(self.token_ids), self.params.max_new_tokens, eos_token_ids
         )
         if self.on_token is not None:
-            self.on_token()
+            try:
+                self.on_token()
+            except Exception:
+                # Even if this was the last token: without its text, the request has failed.
+                self.finish_reason = None
+                raise
 
     def fail(self, error: Exception) -> None:
         clear_tracebacks(error)
         self.error = error
-        self.finish_reason = "error"
+        self.end("error")
+
+    def end(self, reason: FinishReason) -> None:
+        self.finish_reason = reason
+        self.on_token = None  # It refers back to this request, which would keep both in memory.
 
     def result(self) -> GenerationResult:
         """Summarise a finished request, or raise the error that ended it."""

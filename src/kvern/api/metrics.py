@@ -67,8 +67,8 @@ class Metrics:
         def gauge(name: str, description: str, read) -> None:
             Gauge(name, description, registry=self.registry).set_function(read)
 
-        def cache_value(name: str):
-            return lambda: worker.stats().get("kv_cache", {}).get(name, 0)
+        def value(group: str, name: str):
+            return lambda: (worker.stats().get(group) or {}).get(name, 0)
 
         gauge("kvern_ready", "1 if requests are accepted", lambda: worker.state == "ready")
         gauge(
@@ -81,14 +81,31 @@ class Metrics:
             "Requests in the queue",
             lambda: worker.stats().get("waiting_requests", 0),
         )
-        gauge("kvern_kv_cache_used_bytes", "KV cache reserved", cache_value("used_bytes"))
-        gauge("kvern_kv_cache_total_bytes", "KV cache size", cache_value("total_bytes"))
+        gauge("kvern_kv_cache_used_bytes", "KV cache reserved", value("kv_cache", "used_bytes"))
+        gauge("kvern_kv_cache_total_bytes", "KV cache size", value("kv_cache", "total_bytes"))
+        # All zero without a GPU.
+        gauge(
+            "kvern_gpu_memory_allocated_bytes",
+            "GPU memory used by tensors",
+            value("gpu_memory", "allocated_bytes"),
+        )
+        gauge(
+            "kvern_gpu_memory_reserved_bytes",
+            "GPU memory held by PyTorch",
+            value("gpu_memory", "reserved_bytes"),
+        )
+        gauge(
+            "kvern_gpu_memory_peak_bytes",
+            "Most GPU memory ever used by tensors",
+            value("gpu_memory", "peak_bytes"),
+        )
 
     def step_done(self, stepped: list[Request]) -> None:
-        """Record the requests that just got a token. Failed ones are among them, without one."""
+        """Record the tokens of this step. A request that failed may have got one or not."""
         for request in stepped:
-            if request.error is not None:
+            if len(request.token_ids) == request.tokens_counted:
                 continue
+            request.tokens_counted = len(request.token_ids)
             self.generated_tokens.inc()
             if len(request.token_times) > 1:
                 self.token_gap.observe(request.token_times[-1] - request.token_times[-2])

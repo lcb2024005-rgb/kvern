@@ -53,7 +53,12 @@ def test_generate_gives_the_same_text_streamed_or_not(client):
     assert whole["finish_reason"] == "length"
     assert whole["usage"]["prompt_tokens"] == 5
     assert whole["usage"]["completion_tokens"] == 8
-    assert whole["timing"]["ttft_ms"] > 0
+    assert whole["model"] == MODEL
+    assert (
+        0
+        < whole["timing"]["ttft_ms"]
+        <= whole["timing"]["queue_ms"] + (whole["timing"]["generation_ms"])
+    )
     response = client.post("/v1/generate", json={**HELLO, "stream": True})
     assert response.headers["content-type"].startswith("text/event-stream")
     parts = events(response)
@@ -509,6 +514,17 @@ def test_text_that_cannot_be_decoded_fails_only_its_own_request(serve):
         assert is_idle(client)
 
 
+def test_a_request_that_cannot_be_set_up_leaves_no_work_behind(serve, monkeypatch):
+    with serve(step_s=0.02) as client:
+        engine = client.worker.engine
+        with monkeypatch.context() as broken:
+            broken.setattr(engine.tokenizer, "detokenizer", lambda: 1 / 0)
+            assert error(client.post("/v1/generate", json=HELLO))[0] == 500
+            assert is_idle(client)
+        assert "kvern_generated_tokens_total 0.0" in client.get("/metrics").text
+        assert client.post("/v1/generate", json=HELLO).status_code == 200
+
+
 def test_a_server_that_is_stopping_says_so(serve):
     with serve(step_s=0.2) as client:
         long = {**HELLO, "max_new_tokens": 100, "stream": True}
@@ -573,6 +589,16 @@ def test_stopping_the_server_ends_running_requests(serve):
         assert error(replies[0]) == (503, "the server is shutting down")
         assert client.worker.state == "stopped"
         assert is_idle(client)
+
+
+def test_a_configured_length_limit_applies_to_prompt_and_output_together(serve):
+    with serve(max_sequence_length=12) as client:
+        body = {**HELLO, "max_new_tokens": 8}
+        status, message = error(client.post("/v1/generate", json=body))
+        assert (status, "context length is 12" in message) == (400, True), message
+        assert client.post("/v1/generate", json={**HELLO, "max_new_tokens": 7}).status_code == 200
+        # The configured default of 8 does not fit after 5 tokens, so it gives way.
+        assert client.post("/v1/generate", json=HELLO).json()["usage"]["total_tokens"] == 12
 
 
 def test_stats_show_the_work_in_progress(serve):

@@ -51,7 +51,7 @@ class ContinuousBatcher:
     def end(self, request: Request, reason: FinishReason = "cancelled") -> None:
         """End a waiting or running request early, and free its memory at once."""
         if not request.finished:
-            request.finish_reason = reason
+            request.end(reason)
             self.scheduler.release_finished()
 
     def fail_all(self, error: Exception) -> list[Request]:

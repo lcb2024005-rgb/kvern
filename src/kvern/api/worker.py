@@ -19,6 +19,7 @@ from kvern.api.metrics import Metrics
 from kvern.config import SamplingParams
 from kvern.engine import Generation, InferenceEngine
 from kvern.exceptions import KvernError, QueueFullError, clear_tracebacks
+from kvern.runtime.memory import gpu_memory
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ class JobView:
     queue_s: float | None = None
     ttft_s: float | None = None
     tpot_s: float | None = None
+    generation_s: float | None = None  # From getting a slot to the last token.
 
 
 class Job:
@@ -98,6 +100,7 @@ class Job:
             queue_s=request.admitted_at - request.submitted_at if request.admitted_at else None,
             ttft_s=times[0] - request.submitted_at if times else None,
             tpot_s=tpot_s,
+            generation_s=times[-1] - request.admitted_at if times else None,
         )
 
     def finalize(self) -> JobView:
@@ -205,6 +208,7 @@ class EngineWorker:
                 "used_bytes": used * cache.block_bytes,
                 "total_bytes": cache.num_blocks * cache.block_bytes,
             },
+            "gpu_memory": gpu_memory(self.engine.model.device),
         }
 
     def ready_engine(self) -> InferenceEngine:

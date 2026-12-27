@@ -51,6 +51,11 @@ class SchedulerConfig(_Strict):
     max_active_requests: int = Field(4, ge=1, strict=True, description="How many run at once")
     max_waiting_requests: int = Field(64, ge=1, description="Beyond this, requests are refused")
     max_prefill_tokens: int = Field(512, ge=1, description="Prompt tokens computed per step")
+    max_sequence_length: int | None = Field(
+        None,
+        ge=2,
+        description="Prompt and output of one request. By default, what the model allows",
+    )
 
 
 class ServerConfig(_Strict):

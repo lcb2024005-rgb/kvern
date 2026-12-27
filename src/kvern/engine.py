@@ -33,10 +33,10 @@ class Generation:
     stop text therefore always ends the work, and a failure here affects only this request.
     """
 
-    def __init__(self, tokenizer: Tokenizer, request: Request):
+    def __init__(self, stream: TextStream, request: Request):
         self.request = request
         self.text = ""
-        self._stream = TextStream(tokenizer, request.params.stop)
+        self._stream = stream
         self._decoded = 0  # How many tokens are part of `text` by now.
         self._returned = 0  # How much of `text` has been returned by `read()`.
         self._complete = False  # True once `text` can no longer grow.
@@ -116,7 +116,10 @@ class InferenceEngine:
             prefix_caching=config.cache.prefix_caching,
         )
         self.batcher = ContinuousBatcher(
-            ModelExecutor(model), self.cache, model.config.eos_token_ids, config.scheduler
+            ModelExecutor(model, config.scheduler.max_sequence_length),
+            self.cache,
+            model.config.eos_token_ids,
+            config.scheduler,
         )
 
     @classmethod
@@ -134,8 +137,10 @@ class InferenceEngine:
 
     def start(self, prompt_ids: list[int], params: SamplingParams | None = None) -> Generation:
         """Queue a request. Something must call `batcher.step()` for it to make progress."""
-        request = self.batcher.submit(prompt_ids, params or self.config.generation)
-        return Generation(self.tokenizer, request)
+        params = params or self.config.generation
+        # Made first: if it fails, no request may stay in the queue that nobody owns.
+        stream = TextStream(self.tokenizer, params.stop)
+        return Generation(stream, self.batcher.submit(prompt_ids, params))
 
     def stream(
         self, prompt: str, params: SamplingParams | None = None, chat: bool = True

@@ -180,7 +180,13 @@ The other benchmarks need no server:
 .venv\Scripts\python benchmarks/benchmark_batching.py
 .venv\Scripts\python benchmarks/benchmark_prefix_cache.py
 .venv\Scripts\python benchmarks/compare_huggingface.py
+.venv\Scripts\python benchmarks/benchmark_policies.py     # no recorded results yet
+.venv\Scripts\python benchmarks/profile_engine.py         # where the time goes
 ```
+
+## What is missing
+
+The [blueprint audit](docs/blueprint-audit.md) lists what was planned, what is done, and what is missing or has never been tried, above all on a GPU.
 
 ## Learn the internals
 

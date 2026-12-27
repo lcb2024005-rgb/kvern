@@ -129,11 +129,11 @@ def create_app(
             if job.error is not None:
                 yield {"error": _describe_failure(job.error)[1]}
             else:
-                yield {"id": job.id, "text": "", **_summary(job)}
+                yield {"id": job.id, "model": model_name, "text": "", **_summary(job)}
             yield "[DONE]"
 
         def answer(job: Job, text: str) -> dict:
-            return {"id": job.id, "text": text, **_summary(job)}
+            return {"id": job.id, "model": model_name, "text": text, **_summary(job)}
 
         return await respond(request, job, body.stream, events, answer)
 
@@ -266,7 +266,7 @@ def _usage(job: Job) -> dict:
 
 def _summary(job: Job) -> dict:
     view, timing = job.view(), {}
-    for name in ("queue", "ttft", "tpot"):
+    for name in ("queue", "ttft", "tpot", "generation"):
         seconds = getattr(view, f"{name}_s")
         timing[f"{name}_ms"] = None if seconds is None else round(1000 * seconds, 2)
     return {"finish_reason": view.status, "usage": _usage(job), "timing": timing}

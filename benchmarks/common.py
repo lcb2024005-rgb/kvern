@@ -10,6 +10,7 @@ import torch
 from kvern import EngineConfig, InferenceEngine, SamplingParams
 from kvern.cache.kv_cache import KVCache
 from kvern.config import SchedulerConfig
+from kvern.runtime.memory import gpu_memory
 from kvern.scheduler.batching import ContinuousBatcher
 
 FILLER = "The river turned the mill, and the mill turned grain into flour for the village. "
@@ -44,12 +45,16 @@ def make_prompts(engine, count: int, tokens: int) -> list[list[int]]:
     return prompts
 
 
-def make_batcher(engine, slots: int, prefix_caching: bool = False) -> ContinuousBatcher:
+def make_batcher(
+    engine, slots: int, prefix_caching: bool = False, **scheduler
+) -> ContinuousBatcher:
     """A batcher with an empty cache, and without end tokens, so output lengths are fixed."""
     model = engine.model
     cache = KVCache(model.config, 512, 16, model.dtype, model.device, prefix_caching)
     return ContinuousBatcher(
-        engine.batcher.executor, cache, config=SchedulerConfig(max_active_requests=slots)
+        engine.batcher.executor,
+        cache,
+        config=SchedulerConfig(max_active_requests=slots, **scheduler),
     )
 
 
@@ -64,6 +69,7 @@ def save(args, engine, **results) -> None:
         "threads": torch.get_num_threads(),
         "torch": torch.__version__,
         "repeats": args.repeats,
+        "gpu_memory": gpu_memory(engine.model.device),
         **results,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

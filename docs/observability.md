@@ -18,6 +18,7 @@
 | `kvern_cached_prompt_tokens_total` | How many of those were found in the KV cache |
 | `kvern_generated_tokens_total` | Tokens produced |
 | `kvern_kv_cache_used_bytes`, `kvern_kv_cache_total_bytes` | KV cache reserved by running requests, and its size |
+| `kvern_gpu_memory_allocated_bytes`, `kvern_gpu_memory_reserved_bytes`, `kvern_gpu_memory_peak_bytes` | GPU memory used by tensors, held by PyTorch, and the most ever used. Zero without a GPU, and not yet tried on one |
 
 What to look at:
 
@@ -32,6 +33,14 @@ docker compose --profile monitoring up --build
 ```
 
 This starts Kvern, Prometheus and Grafana. The dashboard is at http://127.0.0.1:3000 and needs no sign-in to view. Its definition is in [kvern.json](../deploy/grafana/dashboards/kvern.json).
+
+## Profiling
+
+`benchmarks/profile_engine.py` shows which operations take the time, separately for reading prompts and for writing tokens. It uses the PyTorch profiler.
+
+```powershell
+.venv\Scripts\python benchmarks/profile_engine.py --config configs/cpu.yaml
+```
 
 ## Logs
 

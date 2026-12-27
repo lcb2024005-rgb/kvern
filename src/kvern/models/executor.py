@@ -7,8 +7,9 @@ from kvern.models.qwen import QwenModel
 class ModelExecutor:
     """Turns lists of tokens into one model call, and returns the logits of each last token."""
 
-    def __init__(self, model: QwenModel):
+    def __init__(self, model: QwenModel, max_sequence_length: int | None = None):
         self.model = model
+        self._limit = max_sequence_length
 
     @property
     def vocab_size(self) -> int:
@@ -16,7 +17,8 @@ class ModelExecutor:
 
     @property
     def max_context(self) -> int:
-        return self.model.config.max_context
+        """The most tokens that one request may have, prompt and output together."""
+        return min(self.model.config.max_context, self._limit or self.model.config.max_context)
 
     def run(
         self,
@@ -39,7 +41,7 @@ class ModelExecutor:
         logits = self.model(
             tokens.to(device),
             # Padding may run past the last position the model knows. It is ignored anyway.
-            positions.clamp(max=self.max_context - 1).to(device),
+            positions.clamp(max=self.model.config.max_context - 1).to(device),
             last=torch.tensor(lengths, device=device) - 1,
             cache=view,
         )

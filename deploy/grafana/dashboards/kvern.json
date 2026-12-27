@@ -528,6 +528,59 @@
           "placement": "bottom"
         }
       }
+    },
+    {
+      "id": 12,
+      "title": "GPU memory",
+      "type": "timeseries",
+      "description": "All zero without an NVIDIA GPU.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "kvern_gpu_memory_allocated_bytes",
+          "legendFormat": "allocated",
+          "refId": "A"
+        },
+        {
+          "expr": "kvern_gpu_memory_reserved_bytes",
+          "legendFormat": "reserved",
+          "refId": "B"
+        },
+        {
+          "expr": "kvern_gpu_memory_peak_bytes",
+          "legendFormat": "peak",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "fillOpacity": 10,
+            "showPoints": "never"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "tooltip": {
+          "mode": "multi"
+        },
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
     }
   ]
 }

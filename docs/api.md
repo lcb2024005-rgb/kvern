@@ -15,7 +15,7 @@ The server listens on `http://127.0.0.1:8000`. Open that address for a small cha
 | `GET /v1/requests/{id}` | Status and token counts of a request |
 | `DELETE /v1/requests/{id}` | Cancel a request |
 | `GET /health` | 503 if the process can no longer work and should be restarted |
-| `GET /ready` | 503 until requests are accepted |
+| `GET /ready` | 503 while the model loads and while the server stops |
 | `GET /stats` | What is running now, as JSON |
 | `GET /metrics` | Numbers for [Prometheus](observability.md) |
 
@@ -57,9 +57,9 @@ curl.exe -N http://127.0.0.1:8000/v1/generate -H "content-type: application/json
 | `seed` | Makes random output repeatable |
 | `stop` | Up to 8 texts that end the output. They are not included in it |
 
-Fields that are left out use the `generation` section of the config file. If the default `max_new_tokens` does not fit after a long prompt, it shrinks. A limit that the client sets itself is refused if it does not fit.
+Fields that are left out use the `generation` section of the config file. If the default `max_new_tokens` does not fit after a long prompt, it shrinks. A limit that the client sets itself is refused if it does not fit. `scheduler.max_sequence_length` can limit prompt and output together to less than the model allows.
 
-The reply contains the text, the reason it ended, token counts and timing. Reasons are `stop`, `length` and `cancelled`.
+The reply contains the model, the text, the reason it ended, token counts and timing. Reasons are `stop`, `length` and `cancelled`.
 
 ## Streaming
 
