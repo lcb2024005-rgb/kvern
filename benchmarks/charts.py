@@ -264,7 +264,7 @@ def cache_exchange():
 
 
 def cache_on_off():
-    report = read("context_cpu.json")
+    report = read("engineering/kv_cache_cpu.json")
     rows = report["rows"]
     about = f"{machine(report)}. One request, {report['repeats']} repeats"
     sizes = [r["prompt_tokens"] for r in rows]
@@ -279,7 +279,7 @@ def cache_on_off():
             name: [plain(r[key]["tpot_ms"]) for r in rows]
             for key, name in (("uncached", "No cache"), ("cached", "KV cache"))
         },
-        "results/context_cpu.json",
+        "results/engineering/kv_cache_cpu.json",
     )
     lines(
         "ttft-prompt",
@@ -289,7 +289,7 @@ def cache_on_off():
         "Milliseconds",
         sizes,
         {"Time to first token": [plain(r["cached"]["ttft_ms"]) for r in rows]},
-        "results/context_cpu.json",
+        "results/engineering/kv_cache_cpu.json",
     )
 
 

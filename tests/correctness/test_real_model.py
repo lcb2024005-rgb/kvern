@@ -1,5 +1,7 @@
 """Checks against real Qwen weights. Run with: pytest -m real_model"""
 
+import gc
+
 import pytest
 import torch
 from helpers import drain, greedy
@@ -8,7 +10,8 @@ from transformers import AutoModelForCausalLM
 from kvern.config import EngineConfig
 from kvern.engine import InferenceEngine
 from kvern.generation.generator import StaticGenerator
-from kvern.models.loader import model_folder
+from kvern.models.loader import load_tokenizer, model_folder
+from kvern.tokenizer.tokenizer import Tokenizer
 
 pytestmark = pytest.mark.real_model
 
@@ -20,21 +23,19 @@ PROMPTS = [
 
 
 @pytest.fixture(scope="module")
-def engine():
-    return InferenceEngine.from_config(EngineConfig())
+def reference():
+    """What Hugging Face makes of each prompt: its token ids, the whole output, and the logits.
 
-
-@pytest.fixture(scope="module")
-def reference(engine):
-    folder = model_folder(engine.config.model)
-    return AutoModelForCausalLM.from_pretrained(folder, dtype=torch.float32).eval()
-
-
-def test_logits_and_greedy_output_match_hugging_face(engine, reference):
+    Its model is gone before Kvern loads its own, so that 4 GB of free memory are enough.
+    """
+    config = EngineConfig().model
+    tokenizer = Tokenizer(load_tokenizer(config))
+    model = AutoModelForCausalLM.from_pretrained(model_folder(config), dtype=torch.float32).eval()
+    results = []
     for prompt in PROMPTS:
-        ids = engine.encode(prompt)
+        ids = tokenizer.encode_chat([{"role": "user", "content": prompt}])
         with torch.inference_mode():
-            output = reference.generate(
+            output = model.generate(
                 torch.tensor([ids]),
                 attention_mask=torch.ones(1, len(ids), dtype=torch.long),
                 max_new_tokens=32,
@@ -45,7 +46,20 @@ def test_logits_and_greedy_output_match_hugging_face(engine, reference):
                 top_p=None,
                 top_k=None,
             )
-            expected = reference(output).logits
+            results.append((ids, output, model(output).logits))
+    del model
+    gc.collect()
+    return results
+
+
+@pytest.fixture(scope="module")
+def engine(reference):
+    return InferenceEngine.from_config(EngineConfig())
+
+
+def test_logits_and_greedy_output_match_hugging_face(engine, reference):
+    for prompt, (ids, output, expected) in zip(PROMPTS, reference, strict=True):
+        assert engine.encode(prompt) == ids
         generated = output[0, len(ids) :].tolist()
         torch.testing.assert_close(engine.model(output), expected, atol=2e-3, rtol=1e-3)
         request = engine.batcher.submit(ids, greedy(32))

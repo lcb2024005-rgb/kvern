@@ -29,6 +29,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** require a finish reason, usage and `[DONE]`. Otherwise report `incomplete`.
 - **Tradeoff:** none.
 - **Validation:** `tests/benchmarks/test_load_test.py`.
+- **Outcome:** fixed. `test_a_reply_that_breaks_off_is_not_a_success` covers a missing finish reason, usage and `[DONE]`.
 
 ### P0-2 The CUDA image could not be built
 
@@ -38,6 +39,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** a `TORCH_VERSION` argument, and a combination that exists: `cu126` with 2.14.1.
 - **Tradeoff:** the GPU image uses another PyTorch version than the CPU image.
 - **Validation:** the versions exist. The image itself has **not** been built.
+- **Outcome:** fixed on paper. The version exists on that index for Windows and Linux. Building it is a step in [GPU setup](gpu_setup.md).
 
 ### P0-3 Nothing limited how long a request may take
 
@@ -47,6 +49,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** `max_queue_seconds` and `max_request_seconds`, both off by default. They answer with 503 and 504.
 - **Tradeoff:** checked between steps, so a limit can be exceeded by the length of one step.
 - **Validation:** scheduler, batcher and HTTP tests.
+- **Outcome:** built, with new error types and the metric `kvern_requests_timed_out_total`.
 
 ### P0-4 A hanging engine looked healthy
 
@@ -55,6 +58,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** `/health` fails when one step has run longer than `stall_timeout_s`.
 - **Tradeoff:** the limit must exceed the longest honest step. The default is 300 s.
 - **Validation:** an API test with an executor that blocks.
+- **Outcome:** built. `kvern_step_running_seconds` shows the same on the dashboard.
 
 ## P1: performance and benchmarking
 
@@ -66,6 +70,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** take the best 1,024 first. If they already hold `top_p` of the probability, the rest cannot be chosen.
 - **Tradeoff:** very flat distributions do the extra work and then sort everything after all.
 - **Validation:** the same draws as the full sort, for the same seeds.
+- **Outcome:** done. Eight requests with `top_p=0.9` alone: 393 ms before, 103 ms now, 3.8 [3.2, 4.3] times less.
 
 ### P1-2 Every score was checked for NaN three times
 
@@ -74,6 +79,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** the batcher looks at one value. The executor and the sampler, which can be used alone, keep their checks.
 - **Tradeoff:** relies on a documented promise of the executor.
 - **Validation:** the existing NaN isolation tests.
+- **Outcome:** done, one check per step.
 
 ### P1-3 Joining cache blocks took 10 to 20% of a decode step
 
@@ -83,6 +89,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** set blocks to zero once, when they are handed out. Pad rows with a block that is always zero. Check all layers together at the end of the step. Reuse the two buffers.
 - **Tradeoff:** starting a request writes its blocks once more.
 - **Validation:** logits against full recomputation, and the NaN isolation tests.
+- **Outcome:** done. Between 1.7 and 2.3 times less time for the exchange. This does **not** make a whole step measurably faster, because the exchange is a small part of it. [Numbers](performance.md#what-one-decode-step-costs).
 
 ### P1-4 On a GPU, all scores would travel to the CPU for every token
 
@@ -91,6 +98,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** choose tokens on the device, for all rows together, and bring back only token ids and damage marks in one transfer. The CPU path stays, as reference and default for CPUs.
 - **Tradeoff:** random numbers are used differently, so a seed gives other text than on the CPU path. It always gives the same text within one path.
 - **Validation:** greedy choices equal the CPU path, and sampled frequencies match the exact probabilities. **Speed on a GPU is unknown.**
+- **Outcome:** built, and the default on a GPU. On a CPU, choosing for eight greedy requests at once takes 2.2 ms against 15.6 ms one by one. That says nothing about a GPU.
 
 ### P1-5 A short prompt waited for a whole long one
 
@@ -100,6 +108,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** prompts take turns.
 - **Tradeoff:** the long prompt finishes a step later for each short one.
 - **Validation:** a step-count test and a benchmark.
+- **Outcome:** fixed. The same prompt now gets its first token in the second step.
 
 ### P1-6 The batching benchmark mixed up two effects
 
@@ -107,18 +116,21 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Behaviour:** "static" kept computing finished rows. With eight slots all eight requests started at once, so nothing was ever refilled. The gain there came only from dropping finished rows. Two repetitions were used, and in one row they differed by 40%.
 - **Change:** separate modes for padding, compaction, refill and staggered arrivals, more requests than slots, five or more repetitions, and paired ratios with confidence intervals.
 - **Validation:** all modes must produce the same tokens.
+- **Outcome:** done. Dropping finished rows gives 1.11 to 1.16 times the speed of static batching, and refilling slots another 1.20 to 1.27 times. [Numbers](performance.md#kinds-of-batching).
 
 ### P1-7 Results did not say how they were made
 
 - **Where:** `benchmarks/common.py`.
 - **Behaviour:** no commit, model revision, library versions, CPU name, or load from other programs.
 - **Change:** record all of them in every report.
+- **Outcome:** done in `benchmarks/environment.py`. Older files are unchanged and lack these facts.
 
 ### P1-8 Load test methodology
 
 - **Where:** `benchmarks/load_test.py`.
 - **Behaviour:** no warm-up period, latency counted from sending and not from the planned arrival, one workload, no goodput, percentiles without a warning about few samples.
 - **Change:** as listed, with workloads for short, long, mixed, shared and unique prompts.
+- **Outcome:** done. @@P18@@
 
 ## P2: architecture and maintainability
 
@@ -130,6 +142,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** `max_overtakes`: how many smaller requests may start before one that waits for memory. Off by default.
 - **Tradeoff:** the large request waits longer, but for a limited number of requests.
 - **Validation:** unit tests of the limit, random traffic, and a benchmark.
+- **Outcome:** built. With at most three overtakes, the mean time to first token is 0.64 [0.59, 0.86] times as long, and the large request gets its own 1.17 [1.07, 1.64] times as late. [Numbers](performance.md#scheduling).
 
 ### P2-2 Memory was reserved for output that may never come
 
@@ -138,17 +151,21 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Change:** `reservation: incremental` takes blocks when they are needed. If none is left, the newest request gives its blocks back and later recomputes. `full` stays the default.
 - **Tradeoff:** recomputing costs time. When outputs are as long as their limits, `full` is better.
 - **Validation:** random traffic with scarce memory gives the same tokens and leaks nothing.
+- **Outcome:** built. With early stops, 5.4 requests run at once against 3.2. The gain in speed is not certain: 1.40 [0.85, 2.52] times. With full-length outputs it is slightly slower, and interrupted requests pause for about 10 s. So `full` stays the default.
 
 ### P2-3 The state of the cache was barely visible
 
 - **Where:** `api/metrics.py`.
 - **Behaviour:** only used and total bytes. Shared and evicted blocks and wasted space could not be seen.
 - **Change:** counters and gauges for them, and dashboard panels.
+- **Outcome:** done: eight new metrics and five panels. The new panels have not been looked at in Grafana, only checked against the names of existing metrics.
 
 ### P2-4 Two documentation claims were too strong
 
 - "Python 3.12 or newer": automatic tests ran on 3.13 only. **Change:** test both.
 - The README compared modes measured with two repetitions. **Change:** new measurements, with the old raw files kept.
+
+**Outcome:** both changed. The run on 3.12 happens in GitHub Actions and has not taken place yet, as nothing was pushed.
 
 ### Looked at and left alone
 
