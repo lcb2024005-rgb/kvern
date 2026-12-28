@@ -118,7 +118,37 @@ An [older run](benchmarks.md#batch-size-and-scheduling) compared the policies `f
 
 ## Load
 
-@@LOAD@@
+Chat requests with a common system prompt and up to 24 output tokens arrive at random moments, for 45 seconds after a warm-up of 8. The server runs four at once and lets eight wait.
+
+**These runs used BF16**, because the laptop had too little free memory for FP32 at the time. This processor only emulates BF16, so do not compare them with the numbers above.
+
+![Time to first token by arrival rate](assets/load-ttft.svg)
+
+| Requests/s | Sent | Refused | Failed | Good | Tokens/s | TTFT p50 / p95, s | TPOT p50 / p95, ms | Total p50 / p95, s |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0.5 | 17 | 0 | 0 | 82% | 4.2 | 0.55 / ~1.97 | 259 / ~416 | 2.6 / ~6.5 |
+| 1 | 40 | 0 | 0 | 20% | 8.9 | 2.44 / 5.78 | 322 / 391 | 6.1 / 9.9 |
+| 2 | 87 | 36 | 0 | 0% | 10.4 | 7.93 / 10.28 | 330 / 400 | 11.2 / 14.6 |
+| 3 | 124 | 81 | 0 | 0% | 9.2 | 8.67 / 10.39 | 324 / 383 | 11.8 / 16.0 |
+
+- The server can write about 10 tokens per second. Beyond 1 request/s more arrive than it can serve, and the rest is refused at once with status 429.
+- **Throughput alone would mislead.** It is highest at 2 requests/s, where not one request met the objectives. At 1 request/s nothing is refused, but only 20% are good.
+- A queue of eight is too long for these objectives: those who get in wait about 8 s. A shorter queue or `max_queue_seconds` would refuse earlier.
+- The 99th percentile is left out, because no row has 100 completed requests.
+
+Other kinds of prompts, at 0.5 requests/s for 40 seconds:
+
+| Prompts | Sent | Prompt tokens reused | Good | TTFT p50, s | TPOT p50, ms |
+|---|---:|---:|---:|---:|---:|
+| Short | 17 | 77% | 76% | 0.58 | 231 |
+| Unique beginnings | 16 | 0% | 0% | 8.53 | 812 |
+| Four short for every long one | 18 | 50% | 67% | 0.45 | 219 |
+
+Without reuse, reading prompts takes most of the time, and the same rate is already too much. These are single short runs with 16 to 18 requests each, so only the large differences mean something.
+
+In a last run, 8 of 24 clients hung up in the middle of the answer. The other 16 completed. Afterwards nothing was running or waiting, and no block of the cache was in use.
+
+[Rates](../results/engineering/load_open_cpu_bf16.json) · [prompts](../results/engineering/load_workloads_cpu_bf16.json) · [hanging up](../results/engineering/load_cancel_cpu_bf16.json) · [older FP32 run of version 1.0](../results/load_cpu.json)
 
 ## Method
 
@@ -141,7 +171,7 @@ An [older run](benchmarks.md#batch-size-and-scheduling) compared the policies `f
 | Latency, E2E | Until the last token, or the end of the stream |
 | Good requests | Completed within both objectives: TTFT up to 2 s and TPOT up to 0.3 s |
 
-**Record.** Every new result file holds the commit, whether the source had uncommitted changes, model revision, library versions, processor, threads, configuration, the load from other programs before and after the run, and every single sample.
+**Record.** Every new file from the engine benchmarks holds the commit, whether the source had uncommitted changes, model revision, library versions, processor, threads, configuration, the load from other programs before and after the run, and every single sample. Files from load tests hold their settings, the counts of every status, and the state of the server afterwards, but not its commit or number format.
 
 **Settings.** Intel i7-1260P (12 cores, 16 threads), 16 GB, Windows 11, Python 3.13.1, PyTorch 2.16.0+cpu, Qwen2.5-0.5B-Instruct in FP32.
 

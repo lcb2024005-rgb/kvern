@@ -130,7 +130,7 @@ What held up under review: ownership of blocks, failure isolation, disconnect ha
 - **Where:** `benchmarks/load_test.py`.
 - **Behaviour:** no warm-up period, latency counted from sending and not from the planned arrival, one workload, no goodput, percentiles without a warning about few samples.
 - **Change:** as listed, with workloads for short, long, mixed, shared and unique prompts.
-- **Outcome:** done. @@P18@@
+- **Outcome:** done. The first run on the new code: at 2 requests/s the throughput was the highest of all, and no request met the objectives. [Numbers](performance.md#load).
 
 ## P2: architecture and maintainability
 

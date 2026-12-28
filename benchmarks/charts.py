@@ -324,14 +324,14 @@ def clients():
 
 
 def load():
-    source = "engineering/load_open_cpu.json"
+    source = "engineering/load_open_cpu_bf16.json"
     report = read(source)
     rows = [r for r in report["rows"] if r["workload"] == "shared"]
     fewest = min(r["ttft_s"]["count"] for r in rows)
     lines(
         "load-ttft",
         "Time to first token by arrival rate",
-        "Qwen2.5-0.5B-Instruct, FP32, Intel Core i7-1260P. Open loop, "
+        "Qwen2.5-0.5B-Instruct, BF16, Intel Core i7-1260P. Open loop, "
         f"at least {fewest} completed requests per point",
         "Requests per second",
         "Seconds",

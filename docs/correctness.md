@@ -15,6 +15,8 @@ An inference engine can be wrong and still write fluent text. So the tests compa
 
 Floating-point sums depend on the shape of a batch, in the last digits. When two tokens are almost equally likely, a batch may therefore pick the other one. The random traffic test accepts a different token only when its score is within 0.00001 of the best.
 
+The last run with the real weights used BF16, because the laptop had too little free memory for FP32. For three prompts, 20 greedy tokens were equal to those of Hugging Face, with the default settings and with device sampling and incremental reservation. The logits differed by up to 0.6 at a scale of 33, as BF16 keeps only about three digits. The stricter FP32 test passed on version 1.0 and is **still to be repeated** on the current code. The forward pass itself has not changed since then.
+
 ## Random traffic
 
 `test_memory_pressure.py` runs 24 random mixes of requests. Each has its own policy, reservation, overtaking limit, sampling path, chunk size, amount of memory, shared prefixes, arrivals and cancellations. After every step it checks the cache:

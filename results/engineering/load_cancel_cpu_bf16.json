@@ -1,0 +1,85 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "measured_at": "2026-12-28T12:20:42+0530",
+  "seconds_per_rate": 30.0,
+  "warmup_s": 3.0,
+  "max_tokens": 24,
+  "seed": 0,
+  "cancel_share": 0.3,
+  "objectives": {
+    "ttft_s": 2.0,
+    "tpot_s": 0.3
+  },
+  "server": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "uptime_s": 455.5337426662445,
+    "gpu_utilization_percent": null,
+    "state": "ready",
+    "running_requests": 0,
+    "waiting_requests": 0,
+    "max_active_requests": 4,
+    "max_waiting_requests": 8,
+    "preemptions": 0,
+    "step_seconds": 0.0,
+    "kv_cache": {
+      "used_blocks": 0,
+      "total_blocks": 682,
+      "used_bytes": 0,
+      "total_bytes": 134086656,
+      "bytes_per_token": 12288,
+      "shared_blocks": 0,
+      "reusable_blocks": 134,
+      "evicted_blocks": 0,
+      "reserved_unused_bytes": 0,
+      "fragmented_bytes": 0
+    },
+    "gpu_memory": null
+  },
+  "rows": [
+    {
+      "rate_per_s": 1.0,
+      "workload": "shared",
+      "sent": 24,
+      "completed": 16,
+      "refused": 0,
+      "cancelled": 8,
+      "failed": 0,
+      "statuses": {
+        "200": 16,
+        "cancelled": 8
+      },
+      "measured_s": 32.43084769999405,
+      "tokens_per_s": 5.365262160570411,
+      "prompt_tokens_per_s": 28.923079923074972,
+      "requests_per_s": 0.4933574400524516,
+      "good_requests_per_s": 0.46252260004917334,
+      "good_share": 0.625,
+      "cached_prompt_share": 0.8869936034115139,
+      "latest_send_s": 0.015723325064755045,
+      "ttft_s": {
+        "count": 16,
+        "p50": 0.504563165763102,
+        "p95": 1.0536476713750744,
+        "p99": 1.0536476713750744
+      },
+      "tpot_s": {
+        "count": 16,
+        "p50": 0.23476324999986295,
+        "p95": 0.32833832857120016,
+        "p99": 0.32833832857120016
+      },
+      "e2e_s": {
+        "count": 16,
+        "p50": 3.0108842248664587,
+        "p95": 4.729054620271199,
+        "p99": 4.729054620271199
+      },
+      "gap_s": {
+        "count": 149,
+        "p50": 0.20972040000197012,
+        "p95": 0.540971400005219,
+        "p99": 0.7049477999971714
+      }
+    }
+  ]
+}
