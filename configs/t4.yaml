@@ -1,0 +1,22 @@
+# For an NVIDIA T4 with 16 GB, as on Kaggle. Everything in results/gpu was measured with this file.
+model:
+  name: Qwen/Qwen2.5-0.5B-Instruct
+  revision: 7ae557604adf67be50417f59c2c2f167def9a775
+  device: cuda
+  dtype: float16
+
+generation:
+  max_new_tokens: 256
+  temperature: 0.7
+  top_k: 50
+  top_p: 0.9
+
+scheduler:
+  max_active_requests: 32
+  max_waiting_requests: 64
+  # The same prompt budget per step as vLLM uses by default on this GPU.
+  max_prefill_tokens: 2048
+  max_sequence_length: 4096
+
+cache:
+  memory_budget_mb: 2048
