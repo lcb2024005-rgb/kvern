@@ -58,6 +58,7 @@ def test_the_profile_separates_prefill_from_decode(run, capsys):
         names = [op["name"] for op in stage["operations"]]
         assert any("scaled_dot_product" in name for name in names), names
         assert sum(op["share"] for op in stage["operations"]) <= 1.001
+        assert stage["ms_per_call"]["median"] > 0 and stage["ms_per_call_with_text"]["median"] > 0
     assert "| prefill |" in capsys.readouterr().out
 
 

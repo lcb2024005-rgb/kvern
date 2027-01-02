@@ -6,13 +6,20 @@ Uses the PyTorch profiler. Profiling slows everything down, so each stage also r
 it, and the shares matter more than the seconds. With a GPU, the shares are of GPU time, and the
 script also says for how much of the unprofiled time the GPU was busy at all. A GPU that is often
 idle waits for the program that gives it work.
+
+The stages handle tokens only. A server also turns every token into text, in the same thread. The
+script measures that too, as the time per call with text.
 """
 
 from time import perf_counter
 
 from common import finish_work, greedy, load_engine, make_batcher, make_prompts, parser, save
+from statistics_tools import show, summarize
 from torch.autograd import DeviceType
 from torch.profiler import ProfilerActivity, profile
+
+from kvern.engine import Generation
+from kvern.tokenizer.text_stream import TextStream
 
 
 def break_down(events, cuda: bool, top: int) -> dict:
@@ -66,23 +73,25 @@ def measure(engine, step, top=None) -> dict:
     }
 
 
-def run_stages(engine, args, top=None) -> dict[str, dict]:
+def run_stages(engine, args, top=None, text=False) -> dict[str, dict]:
     budget = args.requests * args.prompt_tokens
     batcher = make_batcher(engine, args.requests, max_prefill_tokens=budget)
     prompts = make_prompts(engine, args.requests, args.prompt_tokens)
     requests = [batcher.submit(prompt, greedy(args.new_tokens)) for prompt in prompts]
+    # These turn each token into text as soon as it is chosen, as in the server.
+    streams = [Generation(TextStream(engine.tokenizer), r) for r in requests] if text else []
+
+    def step():
+        batcher.step()
+        for stream in streams:
+            stream.read()
+        return True
 
     def prefill():
-        if all(request.token_ids for request in requests):
-            return False
-        batcher.step()
-        return True
+        return not all(request.token_ids for request in requests) and step()
 
     def decode():
-        if not batcher.has_work:
-            return False
-        batcher.step()
-        return True
+        return batcher.has_work and step()
 
     return {"prefill": measure(engine, prefill, top), "decode": measure(engine, decode, top)}
 
@@ -96,15 +105,20 @@ def main():
     args = options.parse_args()
     engine = load_engine(args)
     run_stages(engine, args)  # The first run with these sizes also allocates memory.
-    plain = [run_stages(engine, args) for _ in range(args.repeats)]
+    plain, with_text = [], []
+    for _ in range(args.repeats):
+        plain.append(run_stages(engine, args))
+        with_text.append(run_stages(engine, args, text=True))
     stages = []
     for name, profiled in run_stages(engine, args, args.top).items():
-        seconds = sorted(run[name]["seconds"] for run in plain)
-        stage = {"stage": name, **profiled, "seconds_without_profiler": seconds}
-        stage["ms_per_call"] = 1000 * seconds[len(seconds) // 2] / profiled["model_calls"]
+        calls = profiled["model_calls"]
+        stage = {"stage": name, **profiled}
+        for key, runs in (("ms_per_call", plain), ("ms_per_call_with_text", with_text)):
+            stage[key] = summarize([1000 * run[name]["seconds"] / calls for run in runs])
         if "kernels" in profiled:
-            stage["kernels_per_call"] = profiled["kernels"] / profiled["model_calls"]
-            stage["gpu_busy_share"] = profiled["kernel_seconds"] / seconds[len(seconds) // 2]
+            stage["kernels_per_call"] = profiled["kernels"] / calls
+            stage["gpu_ms_per_call"] = 1000 * profiled["kernel_seconds"] / calls
+            stage["gpu_busy_share"] = stage["gpu_ms_per_call"] / stage["ms_per_call"]["median"]
         stages.append(stage)
     print("| Stage | Model calls | Seconds | Operation | Share of time | Times called |")
     print("|---|---:|---:|---|---:|---:|")
@@ -115,10 +129,13 @@ def main():
                 f"| {op['name']} | {op['share']:.1%} | {op['count']} |"
             )
     for stage in stages:
-        line = f"{stage['stage']}: {stage['ms_per_call']:.1f} ms per call without the profiler"
+        line = f"{stage['stage']}: {show(stage['ms_per_call'])} ms per call without the profiler, "
+        line += f"{show(stage['ms_per_call_with_text'])} ms with text"
         if "kernels" in stage:
             line += f", {stage['kernels_per_call']:.0f} kernels per call"
-            line += f", GPU busy for {stage['gpu_busy_share']:.0%} of the time"
+            line += (
+                f", GPU busy for {stage['gpu_ms_per_call']:.1f} ms ({stage['gpu_busy_share']:.0%})"
+            )
         print(line)
     save(
         args,
