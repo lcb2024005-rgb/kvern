@@ -19,7 +19,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 RUN mkdir -p src/kvern && touch README.md src/kvern/__init__.py \
     && pip install --no-cache-dir . && pip uninstall --yes kvern
-COPY README.md ./
+COPY README.md LICENSE ./
 COPY src ./src
 # Without removing `build`, the empty package would be installed again. The import checks that.
 RUN rm -rf build && pip install --no-cache-dir --no-deps . \
