@@ -193,8 +193,7 @@ def machine(report) -> str:
     return f"Qwen2.5-0.5B-Instruct, {dtype}, {where}"
 
 
-def batching():
-    source = "engineering/batching_modes_cpu.json"
+def batching(source="engineering/batching_modes_cpu.json", name="batching"):
     report = read(source)
     rows = {(r["batching"], r["slots"]): r["tokens_per_s"] for r in report["rows"]}
     slots = sorted({s for mode, s in rows if mode != "serial"})
@@ -210,7 +209,7 @@ def batching():
     }
     count, total = len(report["output_lengths"]), sum(report["output_lengths"])
     bars(
-        "batching",
+        name,
         "Throughput by kind of batching",
         f"{machine(report)}. {count} requests, {total} output tokens. Lines: 95% CI",
         "Requests at a time",
@@ -221,11 +220,10 @@ def batching():
     )
 
 
-def prefix():
-    source = "engineering/prefix_reuse_cpu.json"
+def prefix(source="engineering/prefix_reuse_cpu.json", name="prefix-reuse"):
     report = read(source)
     lines(
-        "prefix-reuse",
+        name,
         "Time to first token when a prompt begins like an earlier one",
         f"{machine(report)}. Prompts of {report['prompt_tokens']} tokens. Lines: 95% CI",
         "Prompt tokens found in the cache",
@@ -360,7 +358,52 @@ def policies():
     )
 
 
-CHARTS = (batching, prefix, cache_exchange, cache_on_off, clients, load, policies)
+def gpu_batching():
+    batching("gpu/batching_modes.json", "gpu-batching")
+
+
+def gpu_prefix():
+    prefix("gpu/prefix_reuse.json", "gpu-prefix-reuse")
+
+
+def servers():
+    source = "gpu/servers.json"
+    report = read(source)
+    rows = {(r["server"], r["clients"]): r for r in report["rows"]}
+    counts = sorted({count for _, count in rows})
+    names = {"vllm": "vLLM", "kvern": "Kvern"}
+    about = (
+        f"Qwen2.5-0.5B-Instruct, FP16, {report['gpu']['name']}. Each client waits for its answer. "
+        f"{report['repeats']} rounds. Lines: 95% CI"
+    )
+    for name, title, unit, key in (
+        ("gpu-throughput", "Throughput", "Output tokens per second", "tokens_per_s"),
+        ("gpu-ttft", "Time to first token", "Milliseconds, median request", "ttft_ms"),
+    ):
+        lines(
+            name,
+            f"{title} of Kvern and vLLM by number of clients",
+            about,
+            "Clients at the same time",
+            unit,
+            counts,
+            {label: [rows[server, c][key] for c in counts] for server, label in names.items()},
+            f"results/{source}",
+        )
+
+
+CHARTS = (
+    batching,
+    prefix,
+    cache_exchange,
+    cache_on_off,
+    clients,
+    load,
+    policies,
+    gpu_batching,
+    gpu_prefix,
+    servers,
+)
 
 
 def main():

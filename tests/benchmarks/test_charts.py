@@ -58,6 +58,26 @@ def test_marks_have_the_recorded_values_and_heights(charts, monkeypatch, tmp_pat
     assert frame.y(0) - frame.y(2) == pytest.approx(2 * (frame.y(0) - frame.y(1)))
 
 
+def test_servers_are_drawn_from_the_same_report(charts, monkeypatch, tmp_path):
+    def summary(value):
+        return {"median": value, "ci95": [value, value]}
+
+    rows = [
+        {"server": name, "clients": n, "tokens_per_s": summary(n * speed), "ttft_ms": summary(9)}
+        for n in (1, 2)
+        for name, speed in (("kvern", 10), ("vllm", 30))
+    ]
+    (tmp_path / "gpu").mkdir()
+    report = {"gpu": {"name": "Tesla T4"}, "repeats": 5, "rows": rows}
+    (tmp_path / "gpu" / "servers.json").write_text(json.dumps(report))
+    monkeypatch.setattr(charts, "RESULTS", tmp_path)
+    charts.servers()
+    root = ElementTree.parse(tmp_path / "gpu-throughput.svg").getroot()
+    titles = [t.text for t in root.iter(f"{SVG}title")]
+    assert titles == ["vLLM, 1: 30", "vLLM, 2: 60", "Kvern, 1: 10", "Kvern, 2: 20"]
+    assert (tmp_path / "gpu-ttft.svg").exists()
+
+
 @pytest.mark.parametrize("largest", [0.03, 0.4, 1, 4, 9.99, 24.6, 100, 307, 11_696])
 def test_the_axis_starts_at_zero_and_covers_the_data(charts, largest):
     steps = charts.ticks(largest)
