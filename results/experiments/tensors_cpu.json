@@ -1,0 +1,308 @@
+{
+  "torch": "2.16.0+cpu",
+  "seed": 43,
+  "dtype": "float32",
+  "cpu_threads": 1,
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "repeats": 5,
+  "gpu": null,
+  "layout": {
+    "matrix": {
+      "shape": [
+        3,
+        4
+      ],
+      "stride": [
+        4,
+        1
+      ],
+      "contiguous": true,
+      "shares_storage": true,
+      "bytes": 48
+    },
+    "transpose": {
+      "shape": [
+        4,
+        3
+      ],
+      "stride": [
+        1,
+        4
+      ],
+      "contiguous": false,
+      "shares_storage": true,
+      "bytes": 48
+    },
+    "packed": {
+      "shape": [
+        4,
+        3
+      ],
+      "stride": [
+        3,
+        1
+      ],
+      "contiguous": true,
+      "shares_storage": false,
+      "bytes": 48
+    },
+    "broadcast_sum": [
+      12.0,
+      28.0,
+      44.0
+    ],
+    "gram_matrix": [
+      [
+        14.0,
+        38.0,
+        62.0
+      ],
+      [
+        38.0,
+        126.0,
+        214.0
+      ],
+      [
+        62.0,
+        214.0,
+        366.0
+      ]
+    ]
+  },
+  "runs": [
+    {
+      "device": "cpu",
+      "size": 32,
+      "allocation": {
+        "payload_bytes": 4096,
+        "cuda_before": null,
+        "cuda_live": null,
+        "cuda_released": null
+      },
+      "rows": [
+        {
+          "operation": "copy",
+          "calls_per_sample": 20,
+          "completed_us": [
+            2.495,
+            2.985,
+            2.365,
+            2.25,
+            2.765
+          ],
+          "median_us": 2.495,
+          "host_return_us": null,
+          "logical_bytes": 8192,
+          "flops": 0,
+          "flops_per_byte": 0.0,
+          "effective_GB_per_s": 3.283366733466934,
+          "GFLOP_per_s": 0.0
+        },
+        {
+          "operation": "add",
+          "calls_per_sample": 20,
+          "completed_us": [
+            6.245,
+            6.085,
+            6.035,
+            5.975,
+            5.545
+          ],
+          "median_us": 6.035,
+          "host_return_us": null,
+          "logical_bytes": 12288,
+          "flops": 1024,
+          "flops_per_byte": 0.08333333333333333,
+          "effective_GB_per_s": 2.036122618061309,
+          "GFLOP_per_s": 0.16967688483844243
+        },
+        {
+          "operation": "matmul",
+          "calls_per_sample": 20,
+          "completed_us": [
+            7.105,
+            6.98,
+            7.005,
+            6.865,
+            7.07
+          ],
+          "median_us": 7.005,
+          "host_return_us": null,
+          "logical_bytes": 12288,
+          "flops": 65536,
+          "flops_per_byte": 5.333333333333333,
+          "effective_GB_per_s": 1.7541755888650963,
+          "GFLOP_per_s": 9.355603140613848
+        }
+      ],
+      "profile": null
+    },
+    {
+      "device": "cpu",
+      "size": 128,
+      "allocation": {
+        "payload_bytes": 65536,
+        "cuda_before": null,
+        "cuda_live": null,
+        "cuda_released": null
+      },
+      "rows": [
+        {
+          "operation": "copy",
+          "calls_per_sample": 20,
+          "completed_us": [
+            7.195,
+            6.195,
+            6.11,
+            5.625,
+            5.835
+          ],
+          "median_us": 6.11,
+          "host_return_us": null,
+          "logical_bytes": 131072,
+          "flops": 0,
+          "flops_per_byte": 0.0,
+          "effective_GB_per_s": 21.452045826513913,
+          "GFLOP_per_s": 0.0
+        },
+        {
+          "operation": "add",
+          "calls_per_sample": 20,
+          "completed_us": [
+            10.295,
+            10.185,
+            11.775,
+            9.34,
+            9.02
+          ],
+          "median_us": 10.185,
+          "host_return_us": null,
+          "logical_bytes": 196608,
+          "flops": 16384,
+          "flops_per_byte": 0.08333333333333333,
+          "effective_GB_per_s": 19.303681885125183,
+          "GFLOP_per_s": 1.6086401570937652
+        },
+        {
+          "operation": "matmul",
+          "calls_per_sample": 20,
+          "completed_us": [
+            133.795,
+            134.48,
+            132.435,
+            133.885,
+            135.38
+          ],
+          "median_us": 133.885,
+          "host_return_us": null,
+          "logical_bytes": 196608,
+          "flops": 4194304,
+          "flops_per_byte": 21.333333333333332,
+          "effective_GB_per_s": 1.4684841468424397,
+          "GFLOP_per_s": 31.32766179930538
+        }
+      ],
+      "profile": null
+    },
+    {
+      "device": "cpu",
+      "size": 512,
+      "allocation": {
+        "payload_bytes": 1048576,
+        "cuda_before": null,
+        "cuda_live": null,
+        "cuda_released": null
+      },
+      "rows": [
+        {
+          "operation": "copy",
+          "calls_per_sample": 2,
+          "completed_us": [
+            141.25,
+            141.05,
+            135.95,
+            136.85,
+            133.45
+          ],
+          "median_us": 136.85,
+          "host_return_us": null,
+          "logical_bytes": 2097152,
+          "flops": 0,
+          "flops_per_byte": 0.0,
+          "effective_GB_per_s": 15.324457435147973,
+          "GFLOP_per_s": 0.0
+        },
+        {
+          "operation": "add",
+          "calls_per_sample": 2,
+          "completed_us": [
+            206.55,
+            197.2,
+            167.85,
+            162.1,
+            160.0
+          ],
+          "median_us": 167.85,
+          "host_return_us": null,
+          "logical_bytes": 3145728,
+          "flops": 262144,
+          "flops_per_byte": 0.08333333333333333,
+          "effective_GB_per_s": 18.741304736371763,
+          "GFLOP_per_s": 1.561775394697647
+        },
+        {
+          "operation": "matmul",
+          "calls_per_sample": 2,
+          "completed_us": [
+            7720.85,
+            7703.2,
+            7817.7,
+            7689.05,
+            8074.85
+          ],
+          "median_us": 7720.85,
+          "host_return_us": null,
+          "logical_bytes": 3145728,
+          "flops": 268435456,
+          "flops_per_byte": 85.33333333333333,
+          "effective_GB_per_s": 0.4074328603715912,
+          "GFLOP_per_s": 34.76760408504245
+        }
+      ],
+      "profile": [
+        {
+          "operation": "aten::matmul",
+          "calls": 1,
+          "self_cpu_us": 25.799999999999272,
+          "self_cpu_bytes": 0,
+          "self_cuda_us": null,
+          "self_cuda_bytes": null
+        },
+        {
+          "operation": "aten::mm",
+          "calls": 1,
+          "self_cpu_us": 8884.300000000001,
+          "self_cpu_bytes": 1048576,
+          "self_cuda_us": null,
+          "self_cuda_bytes": null
+        },
+        {
+          "operation": "aten::resolve_conj",
+          "calls": 3,
+          "self_cpu_us": 1.8999999999999773,
+          "self_cpu_bytes": 0,
+          "self_cuda_us": null,
+          "self_cuda_bytes": null
+        },
+        {
+          "operation": "aten::add",
+          "calls": 1,
+          "self_cpu_us": 1123.6000000000004,
+          "self_cpu_bytes": 1048576,
+          "self_cuda_us": null,
+          "self_cuda_bytes": null
+        }
+      ]
+    }
+  ]
+}

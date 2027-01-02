@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" width="760" height="420" role="img" aria-label="Time to first token by arrival rate" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="760" height="420" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Time to first token by arrival rate</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Qwen2.5-0.5B-Instruct, BF16, Intel Core i7-1260P. Open loop, at least 17 completed requests per point</text>
+<text x="70.0" y="92.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Seconds</text>
+<text x="350.0" y="394.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Requests per second</text>
+<text x="16.0" y="412.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">Data: results/engineering/load_open_cpu_bf16.json</text>
+<line x1="70" y1="358.0" x2="630" y2="358.0" stroke="#c2c2c2"/>
+<text x="62.0" y="362.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="70" y1="315.7" x2="630" y2="315.7" stroke="#e7e7e7"/>
+<text x="62.0" y="319.7" font-size="12" fill="#666666" text-anchor="end" font-weight="400">2</text>
+<line x1="70" y1="273.3" x2="630" y2="273.3" stroke="#e7e7e7"/>
+<text x="62.0" y="277.3" font-size="12" fill="#666666" text-anchor="end" font-weight="400">4</text>
+<line x1="70" y1="231.0" x2="630" y2="231.0" stroke="#e7e7e7"/>
+<text x="62.0" y="235.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">6</text>
+<line x1="70" y1="188.7" x2="630" y2="188.7" stroke="#e7e7e7"/>
+<text x="62.0" y="192.7" font-size="12" fill="#666666" text-anchor="end" font-weight="400">8</text>
+<line x1="70" y1="146.3" x2="630" y2="146.3" stroke="#e7e7e7"/>
+<text x="62.0" y="150.3" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10</text>
+<line x1="70" y1="104.0" x2="630" y2="104.0" stroke="#e7e7e7"/>
+<text x="62.0" y="108.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">12</text>
+<rect x="16" y="61" width="11" height="11" rx="2" fill="#257de0"/>
+<text x="33.0" y="71.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">p95</text>
+<rect x="69.8" y="61" width="11" height="11" rx="2" fill="#f47230"/>
+<text x="86.8" y="71.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">p50</text>
+<text x="90.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">0.5</text>
+<text x="196.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">1</text>
+<text x="408.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">2</text>
+<text x="620.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">3</text>
+<path d="M90.0 316.2L196.0 235.6L408.0 140.4L620.0 138.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="316.2" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>p95, 0.5: 2</title></circle>
+<circle cx="196.0" cy="235.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>p95, 1: 5.8</title></circle>
+<circle cx="408.0" cy="140.4" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>p95, 2: 10.3</title></circle>
+<circle cx="620.0" cy="138.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>p95, 3: 10.4</title></circle>
+<path d="M90.0 346.3L196.0 306.4L408.0 190.2L620.0 174.5" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="90.0" cy="346.3" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>p50, 0.5: 0.55</title></circle>
+<circle cx="196.0" cy="306.4" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>p50, 1: 2.4</title></circle>
+<circle cx="408.0" cy="190.2" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>p50, 2: 7.9</title></circle>
+<circle cx="620.0" cy="174.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>p50, 3: 8.7</title></circle>
+<text x="632.0" y="142.0" font-size="12" fill="#191919" text-anchor="start" font-weight="400">10.4  p95</text>
+<text x="632.0" y="178.5" font-size="12" fill="#191919" text-anchor="start" font-weight="400">8.7  p50</text>
+</svg>

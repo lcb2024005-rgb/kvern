@@ -56,6 +56,52 @@ def test_metrics_show_load_cancellation_refusals_and_errors(serve):
         assert read_metrics(client)["kvern_requests_total", "error"] == 1
 
 
+def test_gpu_memory_is_reported_only_when_there_is_a_gpu(serve, monkeypatch):
+    names = ["kvern_gpu_memory_allocated_bytes", "kvern_gpu_memory_reserved_bytes"]
+    names.append("kvern_gpu_memory_peak_bytes")
+    with serve() as client:
+        assert client.get("/stats").json()["gpu_memory"] is None
+        assert [read_metrics(client)[name] for name in names] == [0, 0, 0]
+        # No GPU here, so this checks only that the numbers find their way out.
+        memory = {"allocated_bytes": 1, "reserved_bytes": 2, "peak_bytes": 3}
+        monkeypatch.setattr("kvern.api.worker.gpu_memory", lambda device: memory)
+        assert client.get("/stats").json()["gpu_memory"] == memory
+        assert [read_metrics(client)[name] for name in names] == [1, 2, 3]
+
+
+@pytest.mark.parametrize("limit, tokens", [(1, 1), (3, 1)])
+@pytest.mark.parametrize("stream", [False, True])
+def test_a_token_that_cannot_be_decoded_is_an_error_but_still_counts(
+    serve, monkeypatch, limit, tokens, stream
+):
+    with serve() as client:
+        hf = client.worker.engine.tokenizer.hf
+        decode, failed = type(hf).decode, []
+
+        def fail_once(self, ids, **options):
+            if ids and not failed:
+                failed.append(ids)
+                raise ValueError("cannot decode")
+            return decode(self, ids, **options)
+
+        monkeypatch.setattr(type(hf), "decode", fail_once)
+        body = {**HELLO, "max_new_tokens": limit, "stream": stream}
+        reply = client.post("/v1/generate", json=body)
+        assert reply.status_code == (200 if stream else 500)
+        assert "generation failed" in reply.text
+        assert '"finish_reason"' not in reply.text
+        shown = client.get("/v1/requests/" + reply.headers["x-request-id"]).json()
+        assert (shown["status"], shown["usage"]["completion_tokens"]) == ("error", tokens)
+        after = read_metrics(client)
+        assert after["kvern_generated_tokens_total"] == tokens
+        assert after["kvern_time_to_first_token_seconds_count"] == 1
+        assert after["kvern_requests_total", "error"] == 1
+        # A model failure gives no token, so nothing is added for it.
+        client.worker.engine.batcher.executor.fail = RuntimeError("broken")
+        client.post("/v1/generate", json=HELLO)
+        assert read_metrics(client)["kvern_generated_tokens_total"] == tokens
+
+
 def test_metrics_work_before_the_model_is_loaded(serve):
     def fail():
         raise OSError("no such model")

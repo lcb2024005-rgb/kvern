@@ -1,3 +1,6 @@
+import gc
+import weakref
+
 import pytest
 from helpers import greedy
 
@@ -93,6 +96,87 @@ def test_completion_finds_a_stop_text_that_nobody_has_read_yet(engine):
     engine.batcher.run()
     done = generation.completion()
     assert (done.text, done.finish_reason) == ("", "stop")
+    # The stop text ended the work too, not only the text.
+    assert done.completion_tokens == 1
+    assert engine.generate("hello", params, chat=False).completion_tokens == 1
+    assert is_idle(engine)
+
+
+def test_a_failed_decoder_ends_only_its_own_request(engine, monkeypatch):
+    expected = engine.generate("one", chat=False)
+    good = engine.start(engine.encode("one", chat=False))
+    bad = engine.start(engine.encode("two", chat=False))
+    monkeypatch.setattr(bad._stream, "add", lambda token_id: 1 / 0)
+    engine.batcher.run()
+    assert good.completion().text == expected.text
+    assert bad.read() == ""
+    assert (bad.done, bad.finish_reason) == (True, "error")
+    with pytest.raises(ZeroDivisionError):
+        bad.completion()
+    assert is_idle(engine)
+
+
+@pytest.mark.parametrize("ending", ["limit", "end token", "limit, in the final flush"])
+def test_a_decoder_that_fails_once_at_the_last_token_is_not_asked_again(
+    engine, monkeypatch, ending
+):
+    prompt = engine.encode("hello", chat=False)
+    token_text = engine.generate("hello", greedy(1), chat=False).text
+    if ending == "end token":
+        engine.batcher.eos_token_ids = frozenset(range(260))
+    generation = engine.start(prompt, greedy(5 if ending == "end token" else 1))
+    method = "finish" if "flush" in ending else "add"
+    original, calls = getattr(generation._stream, method), []
+
+    def fail_once(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise ValueError("cannot decode")
+        return original(*args)
+
+    monkeypatch.setattr(generation._stream, method, fail_once)
+    engine.batcher.run()
+    # The token was already text when the final flush failed. It must not come twice.
+    assert generation.read() == (token_text if method == "finish" else "")
+    assert generation.read() == ""
+    assert (generation.done, generation.finish_reason, len(calls)) == (True, "error", 1)
+    with pytest.raises(ValueError, match="cannot decode"):
+        generation.completion()
+    assert is_idle(engine)
+
+
+def test_a_decoder_that_fails_after_a_cancellation_is_reported(engine, monkeypatch):
+    generation = engine.start(engine.encode("one", chat=False))
+    engine.batcher.step()
+    engine.batcher.end(generation.request)
+    monkeypatch.setattr(generation._stream, "finish", lambda: 1 / 0)
+    generation.read()
+    assert (generation.done, generation.finish_reason) == (True, "error")
+
+
+def test_a_request_whose_decoder_cannot_be_made_is_not_queued(engine, monkeypatch):
+    monkeypatch.setattr(engine.tokenizer, "detokenizer", lambda: 1 / 0)
+    with pytest.raises(ZeroDivisionError):
+        engine.start(engine.encode("hello", chat=False))
+    assert is_idle(engine)
+
+
+@pytest.mark.parametrize("ending", ["cancel", "fail"])
+def test_an_ended_request_is_freed_without_the_garbage_collector(engine, ending):
+    gc.collect()
+    gc.disable()
+    try:
+        generation = engine.start(engine.encode("hello", chat=False))
+        engine.batcher.step()
+        kept = weakref.ref(generation.request)
+        if ending == "cancel":
+            engine.batcher.end(generation.request)
+        else:
+            engine.batcher.fail_all(RuntimeError("broken"))
+        del generation
+        assert kept() is None
+    finally:
+        gc.enable()
 
 
 def test_completion_is_refused_while_running(engine):

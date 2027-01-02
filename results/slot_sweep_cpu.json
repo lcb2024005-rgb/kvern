@@ -1,0 +1,93 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 2,
+  "torch": "2.16.0+cpu",
+  "repeats": 2,
+  "gpu_memory": null,
+  "prompt_tokens": 32,
+  "output_lengths": [
+    4,
+    28,
+    8,
+    12,
+    24,
+    4,
+    6,
+    10
+  ],
+  "rows": [
+    {
+      "slots": 1,
+      "batching": "continuous",
+      "tokens_per_s": 10.598346428324591,
+      "mean_latency_s": 5.4500318437503665,
+      "seconds": [
+        9.10759120000148,
+        9.008442400001513
+      ]
+    },
+    {
+      "slots": 2,
+      "batching": "static",
+      "tokens_per_s": 8.993485035127305,
+      "mean_latency_s": 6.487516412500099,
+      "seconds": [
+        10.846296299998357,
+        10.502491100000043
+      ]
+    },
+    {
+      "slots": 2,
+      "batching": "continuous",
+      "tokens_per_s": 12.034572619356746,
+      "mean_latency_s": 4.930656562501554,
+      "seconds": [
+        8.091981799996574,
+        7.862053800003196
+      ]
+    },
+    {
+      "slots": 4,
+      "batching": "static",
+      "tokens_per_s": 11.103855564005997,
+      "mean_latency_s": 4.627435350002997,
+      "seconds": [
+        8.880630100000417,
+        8.410661100002471
+      ]
+    },
+    {
+      "slots": 4,
+      "batching": "continuous",
+      "tokens_per_s": 17.45727513757884,
+      "mean_latency_s": 3.6147596374976274,
+      "seconds": [
+        5.716614999997546,
+        5.281664999994973
+      ]
+    },
+    {
+      "slots": 8,
+      "batching": "static",
+      "tokens_per_s": 16.466884619043128,
+      "mean_latency_s": 3.2577039374959895,
+      "seconds": [
+        6.035850399995979,
+        5.623914299998432
+      ]
+    },
+    {
+      "slots": 8,
+      "batching": "continuous",
+      "tokens_per_s": 19.211338916452718,
+      "mean_latency_s": 3.096898862501803,
+      "seconds": [
+        5.128518699995766,
+        4.8655791000055615
+      ]
+    }
+  ]
+}

@@ -115,6 +115,24 @@ def test_loads_a_sharded_checkpoint_from_a_folder(checkpoint, tiny_qwen):
     assert {p.dtype for p in model.parameters()} == {torch.float32}
 
 
+@pytest.mark.parametrize(
+    "file, content",
+    [
+        ("config.json", "{"),
+        ("config.json", '{"model_type": "qwen2"}'),
+        ("generation_config.json", "[1"),
+        ("model.safetensors.index.json", "{}"),
+        ("a.safetensors", "not weights"),
+    ],
+)
+def test_damaged_files_are_named(checkpoint, file, content):
+    from kvern.config import ModelConfig
+
+    (checkpoint / file).write_text(content)
+    with pytest.raises(ModelLoadError, match=file):
+        load_model(ModelConfig(name=str(checkpoint), device="cpu"))
+
+
 def test_missing_weights_are_an_error(tiny_model):
     weights = dict(tiny_model.state_dict())
     del weights["model.layers.1.mlp.up_proj.weight"]

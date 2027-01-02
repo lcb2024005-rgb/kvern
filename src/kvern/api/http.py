@@ -85,7 +85,10 @@ class EventStream(Response):
         following: asyncio.Future | None = None
         try:
             async with watch_disconnect(receive) as unless_gone:
-                await send({"type": "http.response.start", **start})
+                # Like every write below, this waits when the client does not read.
+                await unless_gone(
+                    send({"type": "http.response.start", **start}), self._send_timeout_s
+                )
                 while True:
                     following = following or asyncio.ensure_future(anext(self._events, None))
                     try:

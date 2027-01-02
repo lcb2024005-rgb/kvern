@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" width="760" height="420" role="img" aria-label="Throughput by kind of batching" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="760" height="420" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Throughput by kind of batching</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Qwen2.5-0.5B-Instruct, FP32, Intel Core i7-1260P. 12 requests, 144 output tokens. Lines: 95% CI</text>
+<text x="70.0" y="92.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Output tokens per second</text>
+<text x="403.0" y="394.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Requests at a time</text>
+<text x="16.0" y="412.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">Data: results/engineering/batching_modes_cpu.json</text>
+<line x1="70" y1="358.0" x2="736" y2="358.0" stroke="#c2c2c2"/>
+<text x="62.0" y="362.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="70" y1="307.2" x2="736" y2="307.2" stroke="#e7e7e7"/>
+<text x="62.0" y="311.2" font-size="12" fill="#666666" text-anchor="end" font-weight="400">5</text>
+<line x1="70" y1="256.4" x2="736" y2="256.4" stroke="#e7e7e7"/>
+<text x="62.0" y="260.4" font-size="12" fill="#666666" text-anchor="end" font-weight="400">10</text>
+<line x1="70" y1="205.6" x2="736" y2="205.6" stroke="#e7e7e7"/>
+<text x="62.0" y="209.6" font-size="12" fill="#666666" text-anchor="end" font-weight="400">15</text>
+<line x1="70" y1="154.8" x2="736" y2="154.8" stroke="#e7e7e7"/>
+<text x="62.0" y="158.8" font-size="12" fill="#666666" text-anchor="end" font-weight="400">20</text>
+<line x1="70" y1="104.0" x2="736" y2="104.0" stroke="#e7e7e7"/>
+<text x="62.0" y="108.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">25</text>
+<rect x="16" y="61" width="11" height="11" rx="2" fill="#257de0"/>
+<text x="33.0" y="71.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Static, finished rows go on</text>
+<rect x="228.2" y="61" width="11" height="11" rx="2" fill="#f47230"/>
+<text x="245.2" y="71.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Finished rows are dropped</text>
+<rect x="427.2" y="61" width="11" height="11" rx="2" fill="#00b894"/>
+<text x="444.2" y="71.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Their slots are refilled</text>
+<path d="M141.2 358.0V284.9q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#257de0"><title>1 (serial), Static, finished rows go on: 7.6</title></path>
+<path d="M150.2 287.4h6M150.2 277.1h6M153.2 287.4V277.1" stroke="#191919" fill="none"/>
+<text x="153.2" y="271.1" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">7.6</text>
+<text x="153.2" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">1 (serial)</text>
+<path d="M281.8 358.0V280.5q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#257de0"><title>2, Static, finished rows go on: 8</title></path>
+<path d="M290.8 280.9h6M290.8 272.2h6M293.8 280.9V272.2" stroke="#191919" fill="none"/>
+<text x="293.8" y="266.2" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">8</text>
+<path d="M307.8 358.0V270.4q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#f47230"><title>2, Finished rows are dropped: 9</title></path>
+<path d="M316.8 271.7h6M316.8 261.2h6M319.8 271.7V261.2" stroke="#191919" fill="none"/>
+<text x="319.8" y="255.2" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">9</text>
+<path d="M333.8 358.0V250.6q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#00b894"><title>2, Their slots are refilled: 11.0</title></path>
+<path d="M342.8 262.8h6M342.8 239.4h6M345.8 262.8V239.4" stroke="#191919" fill="none"/>
+<text x="345.8" y="233.4" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">11.0</text>
+<text x="319.8" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">2</text>
+<path d="M448.2 358.0V245.6q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#257de0"><title>4, Static, finished rows go on: 11.5</title></path>
+<path d="M457.2 257.3h6M457.2 236.7h6M460.2 257.3V236.7" stroke="#191919" fill="none"/>
+<text x="460.2" y="230.7" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">11.5</text>
+<path d="M474.2 358.0V234.0q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#f47230"><title>4, Finished rows are dropped: 12.6</title></path>
+<path d="M483.2 245.1h6M483.2 226.0h6M486.2 245.1V226.0" stroke="#191919" fill="none"/>
+<text x="486.2" y="220.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">12.6</text>
+<path d="M500.2 358.0V207.5q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#00b894"><title>4, Their slots are refilled: 15.2</title></path>
+<path d="M509.2 229.3h6M509.2 196.0h6M512.2 229.3V196.0" stroke="#191919" fill="none"/>
+<text x="512.2" y="190.0" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">15.2</text>
+<text x="486.2" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">4</text>
+<path d="M614.8 358.0V215.8q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#257de0"><title>8, Static, finished rows go on: 14.4</title></path>
+<path d="M623.8 237.0h6M623.8 208.4h6M626.8 237.0V208.4" stroke="#191919" fill="none"/>
+<text x="626.8" y="202.4" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">14.4</text>
+<path d="M640.8 358.0V193.2q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#f47230"><title>8, Finished rows are dropped: 16.6</title></path>
+<path d="M649.8 218.1h6M649.8 186.7h6M652.8 218.1V186.7" stroke="#191919" fill="none"/>
+<text x="652.8" y="180.7" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">16.6</text>
+<path d="M666.8 358.0V147.1q0 -4.0 4.0 -4.0h16.0q4.0 0 4.0 4.0V358.0z" fill="#00b894"><title>8, Their slots are refilled: 21.2</title></path>
+<path d="M675.8 178.5h6M675.8 141.8h6M678.8 178.5V141.8" stroke="#191919" fill="none"/>
+<text x="678.8" y="135.8" font-size="11" fill="#191919" text-anchor="middle" font-weight="400">21.2</text>
+<text x="652.8" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">8</text>
+</svg>

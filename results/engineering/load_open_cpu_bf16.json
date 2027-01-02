@@ -1,0 +1,218 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "measured_at": "2026-12-28T12:17:08+0530",
+  "seconds_per_rate": 45.0,
+  "warmup_s": 8.0,
+  "max_tokens": 24,
+  "seed": 0,
+  "cancel_share": 0,
+  "objectives": {
+    "ttft_s": 2.0,
+    "tpot_s": 0.3
+  },
+  "server": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "uptime_s": 241.79106068611145,
+    "gpu_utilization_percent": null,
+    "state": "ready",
+    "running_requests": 0,
+    "waiting_requests": 0,
+    "max_active_requests": 4,
+    "max_waiting_requests": 8,
+    "preemptions": 0,
+    "step_seconds": 0.0,
+    "kv_cache": {
+      "used_blocks": 0,
+      "total_blocks": 682,
+      "used_bytes": 0,
+      "total_bytes": 134086656,
+      "bytes_per_token": 12288,
+      "shared_blocks": 0,
+      "reusable_blocks": 15,
+      "evicted_blocks": 0,
+      "reserved_unused_bytes": 0,
+      "fragmented_bytes": 0
+    },
+    "gpu_memory": null
+  },
+  "rows": [
+    {
+      "rate_per_s": 0.5,
+      "workload": "shared",
+      "sent": 17,
+      "completed": 17,
+      "refused": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "statuses": {
+        "200": 17
+      },
+      "measured_s": 44.14777309999772,
+      "tokens_per_s": 4.167820641444981,
+      "prompt_tokens_per_s": 22.447338346043352,
+      "requests_per_s": 0.38507038535089505,
+      "good_requests_per_s": 0.3171167879360312,
+      "good_share": 0.8235294117647058,
+      "cached_prompt_share": 0.8234106962663976,
+      "latest_send_s": 0.014799467353441287,
+      "ttft_s": {
+        "count": 17,
+        "p50": 0.5548539926967351,
+        "p95": 1.972984041858581,
+        "p99": 1.972984041858581
+      },
+      "tpot_s": {
+        "count": 17,
+        "p50": 0.2594434866667143,
+        "p95": 0.4155409571436134,
+        "p99": 0.4155409571436134
+      },
+      "e2e_s": {
+        "count": 17,
+        "p50": 2.5856180876799044,
+        "p95": 6.486126541858539,
+        "p99": 6.486126541858539
+      },
+      "gap_s": {
+        "count": 157,
+        "p50": 0.21285269999498269,
+        "p95": 0.5179243000020506,
+        "p99": 0.7172892999951728
+      }
+    },
+    {
+      "rate_per_s": 1.0,
+      "workload": "shared",
+      "sent": 40,
+      "completed": 40,
+      "refused": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "statuses": {
+        "200": 40
+      },
+      "measured_s": 47.09839999999531,
+      "tokens_per_s": 8.917500382179476,
+      "prompt_tokens_per_s": 50.44757359061532,
+      "requests_per_s": 0.8492857506837597,
+      "good_requests_per_s": 0.16985715013675193,
+      "good_share": 0.2,
+      "cached_prompt_share": 0.8956228956228957,
+      "latest_send_s": 0.014920619985787198,
+      "ttft_s": {
+        "count": 40,
+        "p50": 2.4382189476527856,
+        "p95": 5.784809130571375,
+        "p99": 6.974880661597126
+      },
+      "tpot_s": {
+        "count": 40,
+        "p50": 0.32213801000034437,
+        "p95": 0.39091290624992325,
+        "p99": 0.4289329000008972
+      },
+      "e2e_s": {
+        "count": 40,
+        "p50": 6.119630559238431,
+        "p95": 9.896464661716891,
+        "p99": 11.826851817124407
+      },
+      "gap_s": {
+        "count": 358,
+        "p50": 0.27446970000164583,
+        "p95": 0.6858997000017553,
+        "p99": 0.7410343000010471
+      }
+    },
+    {
+      "rate_per_s": 2.0,
+      "workload": "shared",
+      "sent": 87,
+      "completed": 51,
+      "refused": 36,
+      "cancelled": 0,
+      "failed": 0,
+      "statuses": {
+        "200": 51,
+        "429": 36
+      },
+      "measured_s": 55.49029719999817,
+      "tokens_per_s": 10.362171929402082,
+      "prompt_tokens_per_s": 55.451135698730795,
+      "requests_per_s": 0.9190795972165325,
+      "good_requests_per_s": 0.0,
+      "good_share": 0.0,
+      "cached_prompt_share": 0.8995775105622359,
+      "latest_send_s": 0.017942314596439246,
+      "ttft_s": {
+        "count": 51,
+        "p50": 7.929564621190366,
+        "p95": 10.280117830800009,
+        "p99": 11.073739983265114
+      },
+      "tpot_s": {
+        "count": 51,
+        "p50": 0.3297662181814138,
+        "p95": 0.3997189444449355,
+        "p99": 0.40299888333296013
+      },
+      "e2e_s": {
+        "count": 51,
+        "p50": 11.155025129621208,
+        "p95": 14.594074360429659,
+        "p99": 17.592118480861245
+      },
+      "gap_s": {
+        "count": 505,
+        "p50": 0.27576789999875473,
+        "p95": 0.6518033999964246,
+        "p99": 0.8158267000035266
+      }
+    },
+    {
+      "rate_per_s": 3.0,
+      "workload": "shared",
+      "sent": 124,
+      "completed": 43,
+      "refused": 81,
+      "cancelled": 0,
+      "failed": 0,
+      "statuses": {
+        "429": 81,
+        "200": 43
+      },
+      "measured_s": 54.62471409999853,
+      "tokens_per_s": 9.226592913188604,
+      "prompt_tokens_per_s": 48.274852206504654,
+      "requests_per_s": 0.7871894747363293,
+      "good_requests_per_s": 0.0,
+      "good_share": 0.0,
+      "cached_prompt_share": 0.9040576412590065,
+      "latest_send_s": 0.017610938652069308,
+      "ttft_s": {
+        "count": 43,
+        "p50": 8.670187143427029,
+        "p95": 10.392130015192379,
+        "p99": 10.679996510873025
+      },
+      "tpot_s": {
+        "count": 43,
+        "p50": 0.32423179999993107,
+        "p95": 0.3825996666661619,
+        "p99": 0.4207522428571662
+      },
+      "e2e_s": {
+        "count": 43,
+        "p50": 11.81288527057768,
+        "p95": 16.021201601084613,
+        "p99": 17.41098032057198
+      },
+      "gap_s": {
+        "count": 449,
+        "p50": 0.27175379999971483,
+        "p95": 0.6487767000071472,
+        "p99": 0.7466039999999339
+      }
+    }
+  ]
+}

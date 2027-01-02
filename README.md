@@ -1,46 +1,91 @@
 # Kvern
 
-A small LLM inference engine, written to understand how systems like vLLM work.
+An LLM inference engine and server, built to understand how systems like vLLM work. It runs Qwen2.5 with its own forward pass, a block-based KV cache with prefix reuse, continuous batching, and an OpenAI-compatible streaming API.
 
-A *kvern* is a Norse hand mill. This one grinds out tokens, and its name starts with KV, like the KV cache at its centre.
+A *kvern* is a Norse hand mill. This one grinds out tokens, and its name starts with KV.
 
-Kvern has its own Qwen2 forward pass, block-based KV cache with prefix reuse, continuous batching, sampling and text streaming. Hugging Face provides the weights and the tokenizer, and serves as the reference in tests.
+- **Exact.** Logits and greedy output match Hugging Face on the real weights, and a request gives the same text in a batch as alone.
+- **Batching pays.** Eight requests at a time write 2.7 times as many tokens per second as one, and 1.5 times as many as a static batch of eight.
+- **Prefixes are remembered.** When 97% of a prompt was seen before, the first token comes after 0.2 s instead of 3.6 s.
 
-## Status
+![Throughput by kind of batching](docs/assets/batching.svg)
 
-| Version | Feature | State |
+**Not yet run on a GPU.** All numbers here come from a laptop CPU. The CUDA path is written and waits for its [first run](docs/gpu_setup.md).
+
+[Watch the demo](docs/demo.mp4) · [Measurements](docs/performance.md) · [How it works](docs/internals.md) · [How correctness is checked](docs/correctness.md) · [Engineering audit](docs/engineering_audit.md)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Clients] -->|HTTP, server-sent events| A[FastAPI app]
+    A -->|inbox| W[Worker thread]
+    W --> S[Scheduler<br>slots, memory, order]
+    S -->|takes and frees blocks| K[(KV cache<br>blocks of 16 tokens,<br>shared prefixes)]
+    S --> B[Continuous batcher<br>one step per token]
+    B --> E[Model executor]
+    E --> Q[Qwen2 forward pass]
+    Q <-->|keys and values| K
+    E --> P[Sampling<br>on the CPU or the device]
+    P -->|tokens| T[Text stream<br>stop texts]
+    T -->|text| A
+    W --> M[Prometheus metrics]
+    M --> G[Grafana]
+```
+
+One thread owns the model. Web requests only talk to it through a queue, so a slow client never slows down the batch. [How Kvern works](docs/internals.md) follows a request through all of this.
+
+| Written here | From PyTorch | From Hugging Face |
 |---|---|---|
-| 0.1 | Load a real model | Done, with its own Qwen2 forward pass |
-| 0.2 | Own generation loop and sampling | Done |
-| 0.3 | KV-cached decoding | Done |
-| 0.4 | Batched inference | Done |
-| 0.5 | Continuous batching | Done |
-| 0.6 | Block-based KV cache, prefix reuse and admission control | Done |
-| 0.7 | HTTP API with streaming, cancellation and overload protection | Done |
-| 0.8 | Prometheus metrics, Grafana dashboard and structured logs | Done |
-| 1.0 | Docker image, automatic tests, load test and comparison with Hugging Face | Done |
+| Forward pass, rotary embeddings, KV cache, prefix reuse, scheduling, continuous batching, sampling, stop texts, streaming, server, metrics | Tensors, matrix multiplication, `scaled_dot_product_attention` | Weights, tokenizer, and the reference that tests compare with |
 
-Kvern has only been run on a CPU so far. The CUDA code path and `configs/rtx2050.yaml` are untested on real hardware.
+## Quick start
 
-## Setup
-
-Needs Python 3.12 or newer. The first run downloads about 1 GB of model weights.
+Needs Python 3.12 or newer. The second command downloads PyTorch, the last one about 1 GB of model weights.
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python tasks.py download
 ```
 
-On an NVIDIA machine, install a CUDA build of PyTorch first. See the [PyTorch install page](https://pytorch.org/get-started/locally/).
-
-## Use
+On Linux and macOS use `.venv/bin` in place of `.venv\Scripts`. For an NVIDIA GPU, follow [GPU setup](docs/gpu_setup.md) instead.
 
 ```powershell
-.venv\Scripts\kvern "Explain how Redis Streams work"
-.venv\Scripts\kvern "Write a haiku about rivers" --temperature 0 --max-new-tokens 40
-.venv\Scripts\kvern "Hello" --config configs/cpu.yaml
-.venv\Scripts\kvern "What is DNS?" "What is TCP?"     # several prompts run as one batch
+.venv\Scripts\kvern "Name three rivers." --temperature 0 --config configs/cpu.yaml
 ```
+
+```text
+Three rivers that I can name are the Yangtze River, the Yellow River, and the Pearl River.
+```
+
+### Server
+
+```powershell
+.venv\Scripts\python tasks.py serve
+```
+
+http://127.0.0.1:8000 has a chat page that also shows what the server is doing. OpenAI clients work with the base URL `http://127.0.0.1:8000/v1`. To see the stream itself:
+
+```powershell
+curl.exe -N http://127.0.0.1:8000/v1/generate -H "content-type: application/json" -d '{\"prompt\": \"Name three rivers.\", \"stream\": true, \"temperature\": 0}'
+```
+
+```text
+data: {"id": "req_117438054f8440c5baa23ead328824a2", "text": "Three"}
+
+data: {"id": "req_117438054f8440c5baa23ead328824a2", "text": " rivers"}
+
+...
+
+data: {"id": "req_117438054f8440c5baa23ead328824a2", "model": "Qwen/Qwen2.5-0.5B-Instruct", "text": "", "finish_reason": "stop", "usage": {"prompt_tokens": 33, "completion_tokens": 23, ...}, "timing": {...}}
+
+data: [DONE]
+```
+
+The [API page](docs/api.md) covers endpoints, cancelling, errors and access.
+
+### From Python
 
 ```python
 from kvern import EngineConfig, InferenceEngine, SamplingParams
@@ -56,132 +101,66 @@ answers = engine.generate_batch(
 )
 ```
 
-### Server
-
-```powershell
-.venv\Scripts\kvern-server --config configs/cpu.yaml
-```
-
-Open http://127.0.0.1:8000 for a chat page that also shows what the server is doing. OpenAI clients work with the base URL `http://127.0.0.1:8000/v1`.
-
-- [HTTP API](docs/api.md): endpoints, streaming, cancelling, errors and access
-- [Observability](docs/observability.md): metrics, dashboard and logs
-
-### Docker
+### Docker and monitoring
 
 ```powershell
 docker compose up --build                          # the server
 docker compose --profile monitoring up --build     # also Prometheus and Grafana
 ```
 
-The first start downloads the model into a volume, so later starts are quick. All ports are open to this computer only. [compose.yaml](compose.yaml) says what to change before opening them to others.
+The dashboard at http://127.0.0.1:3000 shows queue, latency, KV cache and failures. [Observability](docs/observability.md) explains what to look for. All ports are open to this computer only.
 
-## How it works
+## Measurements
 
-[How Kvern works](docs/internals.md) follows a request through the engine and explains the main choices.
+Qwen2.5-0.5B-Instruct in FP32 on an Intel i7-1260P laptop, with other programs running. Compared modes took turns, so trust the ratios more than the absolute numbers. Brackets are 95% confidence intervals. [Performance](docs/performance.md) has the method, all results and the weak points.
+
+| What | Baseline | Kvern | Ratio |
+|---|---:|---:|---:|
+| Time per token after a 512-token prompt | 5,692 ms without a KV cache | 203 ms | 28x |
+| Continuous batching, 8 slots | 14.4 tokens/s static | 21.2 tokens/s | 1.48 [1.44, 1.54]x |
+| The same against serial | 7.6 tokens/s | 21.2 tokens/s | 2.73 [2.37, 2.99]x |
+| First token, 512 of 528 prompt tokens reused | 3,626 ms | 221 ms | 16x |
+| Hugging Face `generate()`, four requests | 9.0 tokens/s | 8.8 tokens/s | a tie |
+
+**Under load**, the server refuses what it cannot serve and fails nothing: of 268 requests at 0.5 to 3 per second, 151 completed and 117 were refused with status 429. [Details](docs/performance.md#load).
+
+Repeat them with `python tasks.py bench`, and draw the charts from the recorded files with `python tasks.py charts`.
+
+## Main tradeoffs
+
+- **Blocks are copied before attention.** PyTorch wants keys and values in one piece. A GPU kernel that reads blocks in place, as in vLLM's PagedAttention, would avoid that. Kvern does not have one.
+- **Memory is reserved for the longest possible output by default.** A request then never runs out half-way, but fewer run at once. `reservation: incremental` turns this around.
+- **A large request is not overtaken by default.** That is fair and leaves memory idle. `max_overtakes` allows a limited number of exceptions.
+- **One process, one model, one device.** Simple to reason about, and enough to study everything above.
+
+## Limits
+
+- Never run on a GPU, in production or with untrusted users.
+- Only Qwen2 and Qwen2.5 models, text only.
+- About as fast as Hugging Face on a CPU for the same batch, because the time goes to the same matrix multiplications.
+- No tensor parallelism, quantization or speculative decoding in the engine. The [lessons](docs/experiments.md) have small examples of each.
+
+The [blueprint audit](docs/blueprint-audit.md) lists what was planned, done and never tried.
+
+## Development
+
+`tasks.py` has the everyday commands. Run it without arguments for the list.
+
+```powershell
+.venv\Scripts\python tasks.py check         # is this machine ready?
+.venv\Scripts\python tasks.py test          # lint and tests, offline, with a tiny random model
+.venv\Scripts\python tasks.py test-model    # against Hugging Face, with the real weights
+```
 
 | File | Job |
 |---|---|
 | `engine.py` | Text in, text out |
-| `models/qwen.py` | The forward pass |
-| `models/executor.py` | Turns lists of tokens into one model call |
-| `cache/kv_cache.py` | Cached keys and values, in blocks |
-| `cache/block_allocator.py` | Which blocks are free, shared or reusable |
-| `scheduler/scheduler.py` | Which waiting requests get a slot and memory |
+| `models/qwen.py`, `models/executor.py` | The forward pass, and turning lists of tokens into one call of it |
+| `cache/kv_cache.py`, `cache/block_allocator.py` | Keys and values in blocks, and which blocks are free, shared or reusable |
+| `scheduler/scheduler.py`, `scheduler/policies.py` | Who gets a slot and memory, and in which order |
 | `scheduler/batching.py` | Continuous batching: one token per running request per step |
-| `generation/sampler.py` | Chooses a token, with a seed per request |
+| `generation/sampler.py`, `generation/device_sampler.py` | Choosing tokens, per request or for a whole batch on the device |
 | `tokenizer/text_stream.py` | Tokens to text, ending at stop texts |
-| `api/worker.py` | The thread that owns the engine, and its link to the web server |
-| `api/app.py` | HTTP endpoints |
-| `generation/generator.py` | A plain loop with static batches, as the baseline for tests and benchmarks |
+| `api/worker.py`, `api/app.py` | The thread that owns the engine, and the HTTP endpoints |
 
-You can also drive the engine step by step:
-
-```python
-batcher = engine.batcher
-first = batcher.submit(engine.encode("Describe a river"), SamplingParams(max_new_tokens=30))
-batcher.step()
-second = batcher.submit(engine.encode("Describe a mill"), SamplingParams(max_new_tokens=10))
-batcher.run()  # The second request joined while the first was running.
-```
-
-## Tests
-
-```powershell
-.venv\Scripts\python -m pytest                  # fast, offline, uses a tiny random model
-.venv\Scripts\python -m pytest -m real_model    # uses the real Qwen weights
-```
-
-The main checks are:
-
-- Logits and greedy output equal those of Hugging Face, for the real weights too.
-- Every request gives the same output in a batch as it does alone, under random arrivals, shared prefixes, cancellations and scarce memory.
-- Bad input, model failures and NaN never reach the other requests, and never leak memory.
-
-## Benchmarks
-
-Qwen2.5-0.5B-Instruct in FP32 on an Intel i7-1260P laptop CPU. Compared modes take turns, so that changes in machine speed affect both. Other programs were running, so compare the ratios rather than the absolute numbers. The raw data is in [results](results). The scripts that compare modes check that all of them produce the same tokens.
-
-**KV cache.** Without one, each new token costs as much as reading the whole text again.
-
-| Prompt tokens | Uncached ms/token | Cached ms/token | Speedup |
-|---:|---:|---:|---:|
-| 32 | 292 | 126 | 2.3x |
-| 128 | 925 | 127 | 7.3x |
-| 512 | 2989 | 133 | 22.5x |
-
-**Batching.** Eight requests that want between 4 and 28 tokens each. Continuous batching refills a slot as soon as its request finishes.
-
-| Slots | Static: tokens/s | Continuous: tokens/s | Static: mean latency | Continuous: mean latency |
-|---:|---:|---:|---:|---:|
-| 1 | 5.5 | 5.5 | 10.3 s | 10.3 s |
-| 2 | 6.1 | 8.0 | 9.7 s | 7.6 s |
-| 4 | 6.3 | 9.1 | 8.1 s | 7.0 s |
-| 8 | 8.8 | 13.0 | 6.3 s | 4.4 s |
-
-With one slot the two modes do the same work, so it was measured once.
-
-**Prefix reuse.** A 528-token prompt whose first 512 tokens were seen before:
-
-| Prefix reuse | Prompt tokens computed | Time to first token |
-|---|---:|---:|
-| Off | 528 | 4486 ms |
-| On | 16 | 283 ms |
-
-**Hugging Face.** The same weights and prompts through `model.generate()`. Kvern is about as fast, not faster: on a CPU nearly all the time goes to the same matrix multiplications.
-
-| Workload | Hugging Face tokens/s | Kvern tokens/s |
-|---|---:|---:|
-| One request | 6.0 | 6.0 |
-| Four requests of 8 to 24 tokens | 9.0 | 8.8 |
-
-**Load.** Chat requests with a shared system prompt and up to 24 output tokens arrive at random moments for 30 seconds. The server runs four at once and lets eight more wait.
-
-| Requests/s | Sent | Refused | Tokens/s | TTFT p50 / p95 / p99 | Time per token p50 / p95 / p99 | Total p50 / p95 / p99 |
-|---:|---:|---:|---:|---|---|---|
-| 0.25 | 6 | 0 | 4.2 | 0.21 / 0.29 / 0.29 s | 111 / 136 / 136 ms | 1.4 / 2.9 / 2.9 s |
-| 0.5 | 15 | 0 | 6.5 | 0.23 / 0.63 / 0.63 s | 149 / 192 / 192 ms | 1.6 / 4.2 / 4.2 s |
-| 1 | 26 | 0 | 9.7 | 0.30 / 1.35 / 1.48 s | 157 / 255 / 261 ms | 1.8 / 4.3 / 4.4 s |
-| 2 | 58 | 11 | 14.2 | 3.23 / 7.04 / 7.21 s | 239 / 475 / 501 ms | 6.3 / 9.3 / 10.1 s |
-
-Up to 1 request/s the server keeps up. At 2 it is overloaded: the queue fills, waiting dominates, and further requests are refused at once with status 429. No request failed. With so few requests, p95 and p99 are close to the slowest one seen, so treat them as rough. An answer whose text arrives in one piece has no time per token and is left out of that column. Here there were none.
-
-The queue of eight comes from [configs/cpu-short-queue.yaml](configs/cpu-short-queue.yaml). The normal `configs/cpu.yaml` lets 64 wait, so it would refuse nothing here and make requests wait longer instead. To repeat the test, use two terminals:
-
-```powershell
-.venv\Scripts\kvern-server --config configs/cpu-short-queue.yaml
-.venv\Scripts\python benchmarks/load_test.py --rates 0.25 0.5 1 2 --output results/load_cpu.json
-```
-
-The other benchmarks need no server:
-
-```powershell
-.venv\Scripts\python benchmarks/benchmark_kv_cache.py
-.venv\Scripts\python benchmarks/benchmark_batching.py
-.venv\Scripts\python benchmarks/benchmark_prefix_cache.py
-.venv\Scripts\python benchmarks/compare_huggingface.py
-```
-
-## Learn the internals
-
-[Inference experiments](docs/experiments.md) is a guided set of small, separate examples: byte-pair encoding, rotary embeddings and attention, number formats and quantization, speculative decoding and tensor parallelism.
+To learn the ideas from the ground up, work through the [inference experiments](docs/experiments.md): byte-pair encoding, rotary embeddings and attention, number formats and quantization, speculative decoding and tensor parallelism.

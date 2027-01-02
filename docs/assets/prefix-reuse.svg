@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" width="760" height="420" role="img" aria-label="Time to first token when a prompt begins like an earlier one" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="760" height="420" fill="#ffffff"/>
+<text x="16.0" y="28.0" font-size="17" fill="#191919" text-anchor="start" font-weight="600">Time to first token when a prompt begins like an earlier one</text>
+<text x="16.0" y="48.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Qwen2.5-0.5B-Instruct, FP32, Intel Core i7-1260P. Prompts of 528 tokens. Lines: 95% CI</text>
+<text x="70.0" y="92.0" font-size="12" fill="#666666" text-anchor="start" font-weight="400">Milliseconds</text>
+<text x="350.0" y="394.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">Prompt tokens found in the cache</text>
+<text x="16.0" y="412.0" font-size="11" fill="#666666" text-anchor="start" font-weight="400">Data: results/engineering/prefix_reuse_cpu.json</text>
+<line x1="70" y1="358.0" x2="630" y2="358.0" stroke="#c2c2c2"/>
+<text x="62.0" y="362.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">0</text>
+<line x1="70" y1="294.5" x2="630" y2="294.5" stroke="#e7e7e7"/>
+<text x="62.0" y="298.5" font-size="12" fill="#666666" text-anchor="end" font-weight="400">1,000</text>
+<line x1="70" y1="231.0" x2="630" y2="231.0" stroke="#e7e7e7"/>
+<text x="62.0" y="235.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">2,000</text>
+<line x1="70" y1="167.5" x2="630" y2="167.5" stroke="#e7e7e7"/>
+<text x="62.0" y="171.5" font-size="12" fill="#666666" text-anchor="end" font-weight="400">3,000</text>
+<line x1="70" y1="104.0" x2="630" y2="104.0" stroke="#e7e7e7"/>
+<text x="62.0" y="108.0" font-size="12" fill="#666666" text-anchor="end" font-weight="400">4,000</text>
+<text x="90.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">0</text>
+<text x="222.5" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">128</text>
+<text x="355.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">256</text>
+<text x="487.5" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">384</text>
+<text x="620.0" y="376.0" font-size="12" fill="#666666" text-anchor="middle" font-weight="400">512</text>
+<path d="M90.0 127.7L222.5 176.6L355.0 234.0L487.5 287.7L620.0 343.9" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<path d="M87.0 134.9h6M87.0 123.5h6M90.0 134.9V123.5" stroke="#191919" fill="none"/>
+<circle cx="90.0" cy="127.7" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Time to first token, 0: 3,626</title></circle>
+<path d="M219.5 182.8h6M219.5 174.4h6M222.5 182.8V174.4" stroke="#191919" fill="none"/>
+<circle cx="222.5" cy="176.6" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Time to first token, 128: 2,856</title></circle>
+<path d="M352.0 235.7h6M352.0 230.7h6M355.0 235.7V230.7" stroke="#191919" fill="none"/>
+<circle cx="355.0" cy="234.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Time to first token, 256: 1,953</title></circle>
+<path d="M484.5 289.0h6M484.5 281.0h6M487.5 289.0V281.0" stroke="#191919" fill="none"/>
+<circle cx="487.5" cy="287.7" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Time to first token, 384: 1,106</title></circle>
+<path d="M617.0 344.4h6M617.0 339.6h6M620.0 344.4V339.6" stroke="#191919" fill="none"/>
+<circle cx="620.0" cy="343.9" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>Time to first token, 512: 221</title></circle>
+<text x="632.0" y="347.9" font-size="12" fill="#191919" text-anchor="start" font-weight="400">221</text>
+</svg>

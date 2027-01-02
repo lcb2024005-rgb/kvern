@@ -1,0 +1,27 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 2,
+  "torch": "2.16.0+cpu",
+  "repeats": 1,
+  "gpu_memory": null,
+  "new_tokens": 256,
+  "rows": [
+    {
+      "prompt_tokens": 32,
+      "uncached": {
+        "ttft_ms": 492.4976999973296,
+        "tpot_ms": 1778.0916999981855,
+        "decode_tokens_per_s": 0.5624006905836298
+      },
+      "cached": {
+        "ttft_ms": 444.8996999999508,
+        "tpot_ms": 112.0604000025196,
+        "decode_tokens_per_s": 8.923758972639003
+      },
+      "decode_speedup": 15.867261762033745
+    }
+  ]
+}

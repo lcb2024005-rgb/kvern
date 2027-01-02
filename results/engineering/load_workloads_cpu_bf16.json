@@ -1,0 +1,172 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "measured_at": "2026-12-28T12:20:05+0530",
+  "seconds_per_rate": 40.0,
+  "warmup_s": 5.0,
+  "max_tokens": 24,
+  "seed": 0,
+  "cancel_share": 0,
+  "objectives": {
+    "ttft_s": 2.0,
+    "tpot_s": 0.3
+  },
+  "server": {
+    "model": "Qwen/Qwen2.5-0.5B-Instruct",
+    "uptime_s": 418.02254247665405,
+    "gpu_utilization_percent": null,
+    "state": "ready",
+    "running_requests": 0,
+    "waiting_requests": 0,
+    "max_active_requests": 4,
+    "max_waiting_requests": 8,
+    "preemptions": 0,
+    "step_seconds": 0.0,
+    "kv_cache": {
+      "used_blocks": 0,
+      "total_blocks": 682,
+      "used_bytes": 0,
+      "total_bytes": 134086656,
+      "bytes_per_token": 12288,
+      "shared_blocks": 0,
+      "reusable_blocks": 134,
+      "evicted_blocks": 0,
+      "reserved_unused_bytes": 0,
+      "fragmented_bytes": 0
+    },
+    "gpu_memory": null
+  },
+  "rows": [
+    {
+      "rate_per_s": 0.5,
+      "workload": "short",
+      "sent": 17,
+      "completed": 17,
+      "refused": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "statuses": {
+        "200": 17
+      },
+      "measured_s": 44.261441800001194,
+      "tokens_per_s": 6.303454850401924,
+      "prompt_tokens_per_s": 14.075456529750534,
+      "requests_per_s": 0.3840814783399022,
+      "good_requests_per_s": 0.293709365789337,
+      "good_share": 0.7647058823529411,
+      "cached_prompt_share": 0.7704654895666132,
+      "latest_send_s": 0.015605887681886088,
+      "ttft_s": {
+        "count": 17,
+        "p50": 0.5782921205245657,
+        "p95": 2.3787387418633443,
+        "p99": 2.3787387418633443
+      },
+      "tpot_s": {
+        "count": 17,
+        "p50": 0.23143858181786278,
+        "p95": 0.45137355714333743,
+        "p99": 0.45137355714333743
+      },
+      "e2e_s": {
+        "count": 17,
+        "p50": 3.31697387604072,
+        "p95": 7.803320489663747,
+        "p99": 7.803320489663747
+      },
+      "gap_s": {
+        "count": 262,
+        "p50": 0.16694090000237338,
+        "p95": 0.33946939999441383,
+        "p99": 1.2683967999982997
+      }
+    },
+    {
+      "rate_per_s": 0.5,
+      "workload": "unique",
+      "sent": 16,
+      "completed": 16,
+      "refused": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "statuses": {
+        "200": 16
+      },
+      "measured_s": 60.70287020000251,
+      "tokens_per_s": 3.0970528968495503,
+      "prompt_tokens_per_s": 19.175370063472748,
+      "requests_per_s": 0.2635789699446426,
+      "good_requests_per_s": 0.0,
+      "good_share": 0.0,
+      "cached_prompt_share": 0.0,
+      "latest_send_s": 0.016230714129051194,
+      "ttft_s": {
+        "count": 16,
+        "p50": 8.533910911508428,
+        "p95": 21.284968520070834,
+        "p99": 21.284968520070834
+      },
+      "tpot_s": {
+        "count": 16,
+        "p50": 0.8120315818179568,
+        "p95": 1.3211694428578735,
+        "p99": 1.3211694428578735
+      },
+      "e2e_s": {
+        "count": 16,
+        "p50": 17.37199920283456,
+        "p95": 27.318957470815803,
+        "p99": 27.318957470815803
+      },
+      "gap_s": {
+        "count": 162,
+        "p50": 0.28089249999902677,
+        "p95": 3.094532999995863,
+        "p99": 3.449971399997594
+      }
+    },
+    {
+      "rate_per_s": 0.5,
+      "workload": "mixed",
+      "sent": 18,
+      "completed": 18,
+      "refused": 0,
+      "cancelled": 0,
+      "failed": 0,
+      "statuses": {
+        "200": 18
+      },
+      "measured_s": 54.2285075999971,
+      "tokens_per_s": 4.831407161941038,
+      "prompt_tokens_per_s": 19.89728369364267,
+      "requests_per_s": 0.33192873631655984,
+      "good_requests_per_s": 0.2212858242110399,
+      "good_share": 0.6666666666666666,
+      "cached_prompt_share": 0.5041705282669138,
+      "latest_send_s": 0.012970582065463532,
+      "ttft_s": {
+        "count": 18,
+        "p50": 0.4527609921278781,
+        "p95": 18.14522328206658,
+        "p99": 18.14522328206658
+      },
+      "tpot_s": {
+        "count": 18,
+        "p50": 0.21907638695657902,
+        "p95": 2.6187462714286602,
+        "p99": 2.6187462714286602
+      },
+      "e2e_s": {
+        "count": 18,
+        "p50": 3.475256738907774,
+        "p95": 23.212762545677833,
+        "p99": 23.212762545677833
+      },
+      "gap_s": {
+        "count": 244,
+        "p50": 0.19117369999730727,
+        "p95": 0.851319200002763,
+        "p99": 5.060863799997605
+      }
+    }
+  ]
+}

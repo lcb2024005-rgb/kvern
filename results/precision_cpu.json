@@ -1,0 +1,43 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "torch": "2.16.0+cpu",
+  "processor": "Intel64 Family 6 Model 154 Stepping 3, GenuineIntel",
+  "threads": 2,
+  "repeats": 2,
+  "prompt_tokens": 32,
+  "new_tokens": 16,
+  "rows": [
+    {
+      "dtype": "torch.float32",
+      "device": "cpu",
+      "parameter_bytes": 1976131072,
+      "kv_cache_bytes": 1179648,
+      "gpu_memory": null,
+      "ttft_ms": 425.74215000058757,
+      "decode_ms_per_token": 108.1575699999424,
+      "output_tokens_per_s": 7.81173923271769,
+      "seconds": [
+        2.057537599997886,
+        2.038861300003191
+      ],
+      "first_logit_max_abs_error": 0.0,
+      "matching_prefix": 16
+    },
+    {
+      "dtype": "torch.float16",
+      "device": "cpu",
+      "parameter_bytes": 988065536,
+      "kv_cache_bytes": 589824,
+      "gpu_memory": null,
+      "ttft_ms": 2375.7245500019053,
+      "decode_ms_per_token": 141.79698000007193,
+      "output_tokens_per_s": 3.5532995262021894,
+      "seconds": [
+        4.554658400003973,
+        4.4510558000038145
+      ],
+      "first_logit_max_abs_error": 0.03866291046142578,
+      "matching_prefix": 16
+    }
+  ]
+}

@@ -14,6 +14,8 @@ scheduler:
   max_active_requests: 4
   max_waiting_requests: 64
   max_prefill_tokens: 512
+  # Keeps one request from taking most of the cache.
+  max_sequence_length: 2048
 
 cache:
   memory_budget_mb: 512

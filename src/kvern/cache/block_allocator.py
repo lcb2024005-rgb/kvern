@@ -16,10 +16,17 @@ class BlockAllocator:
         self._users: Counter[int] = Counter()
         self._block_of: dict[Hashable, int] = {}
         self._name_of: dict[int, Hashable] = {}
+        self.shared = 0  # How many blocks have more than one user.
+        self.evictions = 0  # How often named content was given up to make room.
 
     @property
     def available(self) -> int:
         return len(self._empty) + len(self._idle)
+
+    @property
+    def idle(self) -> int:
+        """Blocks without users whose content can still be found by name."""
+        return len(self._idle)
 
     def allocate(self, count: int) -> list[int] | None:
         """Return `count` blocks for one user, or None, taking nothing, if too few are free."""
@@ -32,6 +39,7 @@ class BlockAllocator:
     def _recycle(self) -> int:
         block, _ = self._idle.popitem(last=False)
         del self._block_of[self._name_of.pop(block)]
+        self.evictions += 1
         return block
 
     def name(self, block: int, name: Hashable) -> None:
@@ -46,6 +54,7 @@ class BlockAllocator:
         if block is not None:
             self._idle.pop(block, None)
             self._users[block] += 1
+            self.shared += self._users[block] == 2
         return block
 
     def release(self, blocks: list[int]) -> None:
@@ -53,6 +62,7 @@ class BlockAllocator:
             if self._users[block] == 0:
                 raise ValueError(f"block {block} is not in use")
             self._users[block] -= 1
+            self.shared -= self._users[block] == 1
             if self._users[block] == 0:
                 if block in self._name_of:
                     self._idle[block] = None

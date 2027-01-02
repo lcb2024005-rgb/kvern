@@ -1,0 +1,261 @@
+{
+  "model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "device": "cpu",
+  "dtype": "torch.float32",
+  "torch": "2.16.0+cpu",
+  "threads": 2,
+  "prompt_tokens": 32,
+  "new_tokens": 32,
+  "requests_per_run": 2,
+  "warmups_per_mode": 1,
+  "repeats": 2,
+  "greedy_tokens_match": true,
+  "rows": [
+    {
+      "mode": "Uncached",
+      "ttft_ms": 233.989999996993,
+      "tpot_ms": 351.25253064524577,
+      "tokens_per_s": 2.8887973701830205,
+      "peak_vram_bytes": null,
+      "runs": [
+        {
+          "seconds": 22.245782900004997,
+          "ttft_ms": [
+            233.79719999502413,
+            234.18279999896185
+          ],
+          "tpot_ms": [
+            352.92791612911026,
+            349.57714516138134
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        },
+        {
+          "seconds": 22.063313099999505,
+          "ttft_ms": [
+            244.64529999386286,
+            227.30899999442045
+          ],
+          "tpot_ms": [
+            370.02596774207984,
+            326.46532580650774
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        }
+      ]
+    },
+    {
+      "mode": "KV-cached",
+      "ttft_ms": 247.7318000019295,
+      "tpot_ms": 73.85924999999264,
+      "tokens_per_s": 12.62581152650814,
+      "peak_vram_bytes": null,
+      "runs": [
+        {
+          "seconds": 5.067523300000175,
+          "ttft_ms": [
+            247.33860000560526,
+            237.20540000067558
+          ],
+          "tpot_ms": [
+            75.37832580630729,
+            72.45551290332278
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        },
+        {
+          "seconds": 5.07043889999477,
+          "ttft_ms": [
+            248.12499999825377,
+            265.613100003975
+          ],
+          "tpot_ms": [
+            71.72334193549636,
+            75.26298709666251
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        }
+      ]
+    },
+    {
+      "mode": "Static batching",
+      "ttft_ms": 416.42400000273483,
+      "tpot_ms": 126.63514032253934,
+      "tokens_per_s": 14.737417446291907,
+      "peak_vram_bytes": null,
+      "runs": [
+        {
+          "seconds": 4.280658999996376,
+          "ttft_ms": [
+            395.7402000014554,
+            396.52940000087256
+          ],
+          "tpot_ms": [
+            125.28732258074487,
+            125.29152580640174
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        },
+        {
+          "seconds": 4.404716199998802,
+          "ttft_ms": [
+            436.3186000045971,
+            437.28700000065146
+          ],
+          "tpot_ms": [
+            127.98322903226136,
+            127.97875483867696
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        }
+      ]
+    },
+    {
+      "mode": "Continuous batching",
+      "ttft_ms": 406.850849998591,
+      "tpot_ms": 125.33757096776577,
+      "tokens_per_s": 14.907782264159927,
+      "peak_vram_bytes": null,
+      "runs": [
+        {
+          "seconds": 4.339162799995393,
+          "ttft_ms": [
+            397.4014999985229,
+            398.49189999949886
+          ],
+          "tpot_ms": [
+            127.11154193534784,
+            127.11575161290145
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        },
+        {
+          "seconds": 4.246956700000737,
+          "ttft_ms": [
+            415.20979999768315,
+            416.4057999951183
+          ],
+          "tpot_ms": [
+            123.5601709676332,
+            123.56360000018368
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        }
+      ]
+    },
+    {
+      "mode": "Optimized Kvern (hot prefix)",
+      "ttft_ms": 283.1406499972218,
+      "tpot_ms": 128.42879354842984,
+      "tokens_per_s": 15.005539564555168,
+      "peak_vram_bytes": null,
+      "runs": [
+        {
+          "seconds": 4.23224360000313,
+          "ttft_ms": [
+            296.7256999982055,
+            298.49259999900823
+          ],
+          "tpot_ms": [
+            126.91252258058915,
+            126.89247741922549
+          ],
+          "cached_prompt_tokens": [
+            16,
+            16
+          ],
+          "peak_vram_bytes": null
+        },
+        {
+          "seconds": 4.297939500000211,
+          "ttft_ms": [
+            268.5104999982286,
+            269.555599996238
+          ],
+          "tpot_ms": [
+            129.94506451627052,
+            129.9454870968475
+          ],
+          "cached_prompt_tokens": [
+            16,
+            16
+          ],
+          "peak_vram_bytes": null
+        }
+      ]
+    },
+    {
+      "mode": "Hugging Face (cached)",
+      "ttft_ms": 476.52445000130683,
+      "tpot_ms": 126.89951612898562,
+      "tokens_per_s": 14.510763267965634,
+      "peak_vram_bytes": null,
+      "runs": [
+        {
+          "seconds": 4.52876020000258,
+          "ttft_ms": [
+            543.0424000005587,
+            543.0424000005587
+          ],
+          "tpot_ms": [
+            128.56765806458088,
+            128.56765806458088
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        },
+        {
+          "seconds": 4.292278199995053,
+          "ttft_ms": [
+            410.00650000205496,
+            410.00650000205496
+          ],
+          "tpot_ms": [
+            125.23137419339037,
+            125.23137419339037
+          ],
+          "cached_prompt_tokens": [
+            0,
+            0
+          ],
+          "peak_vram_bytes": null
+        }
+      ]
+    }
+  ]
+}

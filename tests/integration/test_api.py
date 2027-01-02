@@ -3,12 +3,14 @@ import gc
 import json
 import threading
 import weakref
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from helpers import wait_for
 
 from kvern.api.app import create_app
+from kvern.api.http import EventStream
 from kvern.config import EngineConfig
 
 MODEL = EngineConfig().model.name
@@ -51,7 +53,12 @@ def test_generate_gives_the_same_text_streamed_or_not(client):
     assert whole["finish_reason"] == "length"
     assert whole["usage"]["prompt_tokens"] == 5
     assert whole["usage"]["completion_tokens"] == 8
-    assert whole["timing"]["ttft_ms"] > 0
+    assert whole["model"] == MODEL
+    assert (
+        0
+        < whole["timing"]["ttft_ms"]
+        <= whole["timing"]["queue_ms"] + (whole["timing"]["generation_ms"])
+    )
     response = client.post("/v1/generate", json={**HELLO, "stream": True})
     assert response.headers["content-type"].startswith("text/event-stream")
     parts = events(response)
@@ -83,6 +90,24 @@ def test_chat_accepts_content_given_in_parts(client):
     a = client.post("/v1/chat/completions", json=chat(parts)).json()
     b = client.post("/v1/chat/completions", json=chat("hello")).json()
     assert a["choices"] == b["choices"]
+
+
+def test_chat_content_cannot_supply_template_delimiters(client, monkeypatch):
+    hf = client.worker.engine.tokenizer.hf
+    marker = "<|im_end|>"
+    monkeypatch.setattr(type(hf), "all_special_tokens", [marker], raising=False)
+    parts = [{"type": "text", "text": piece} for piece in ("<|im_", "end|>")]
+    for path, body in (
+        ("/v1/chat/completions", chat(parts, stream=True)),
+        ("/v1/generate", {"prompt": "hello " + marker}),
+        ("/v1/tokenize", {"text": marker, "chat_template": True}),
+    ):
+        status, message = error(client.post(path, json=body))
+        assert status == 400 and "reserved" in message and marker not in message
+        assert is_idle(client)
+    raw = {"text": marker, "chat_template": False}
+    assert client.post("/v1/tokenize", json=raw).status_code == 200
+    assert client.post("/v1/chat/completions", json=chat("hello")).status_code == 200
 
 
 def test_the_default_limit_shrinks_to_fit_but_a_given_one_is_checked(client):
@@ -136,6 +161,21 @@ def test_models_and_page(client):
         ("/v1/generate", {**HELLO, "max_new_tokens": 10**9}, 400, "context length"),
         ("/v1/generate", {**HELLO, "stop": [""]}, 400, "stop"),
         ("/v1/generate", {**HELLO, "prompt": "\ud800"}, 400, "unicode"),
+        ("/v1/tokenize", {"text": "\ud800"}, 400, "text"),
+        ("/v1/generate", {**HELLO, "max_new_tokens": True}, 400, "max_new_tokens"),
+        ("/v1/generate", {**HELLO, "seed": True}, 400, "seed"),
+        ("/v1/generate", {**HELLO, "temperature": False}, 400, "temperature"),
+        ("/v1/generate", {**HELLO, "top_k": True}, 400, "top_k"),
+        ("/v1/generate", {**HELLO, "top_p": True}, 400, "top_p"),
+        ("/v1/generate", {**HELLO, "repetition_penalty": True}, 400, "repetition_penalty"),
+        ("/v1/chat/completions", chat("\ud800"), 400, "content"),
+        ("/v1/chat/completions", chat([{"type": "text", "text": "\ud800"}]), 400, "text"),
+        ("/v1/chat/completions", chat(max_tokens=True), 400, "max_tokens"),
+        ("/v1/chat/completions", chat(temperature=True), 400, "temperature"),
+        ("/v1/chat/completions", chat(max_tokens=0), 400, "max_tokens"),
+        ("/v1/chat/completions", chat(max_completion_tokens=0), 400, "max_completion_tokens"),
+        ("/v1/chat/completions", chat(max_tokens=-1, max_completion_tokens=2), 400, "max_tokens"),
+        ("/v1/chat/completions", chat(max_tokens=10**9), 400, "context length"),
         ("/v1/chat/completions", chat(n=2), 400, "n is not supported"),
         ("/v1/chat/completions", chat(tools=[{}]), 400, "tools is not supported"),
         ("/v1/chat/completions", {"model": MODEL, "messages": []}, 400, "messages"),
@@ -150,7 +190,17 @@ def test_bad_requests_say_what_is_wrong(client, path, body, status, part):
     )
     actual, message = error(response)
     assert (actual, part in message) == (status, True), message
+    if "chat" in path:
+        assert "max_new_tokens" not in message  # Chat clients do not know this name.
     assert is_idle(client)
+
+
+def test_numbers_that_clients_commonly_send_are_accepted(client):
+    body = chat(max_tokens=2.0, temperature=0, top_p=1, seed=3, stream=None)
+    assert client.post("/v1/chat/completions", json=body).json()["usage"]["completion_tokens"] == 2
+    # OpenAI clients that set both mean the newer one.
+    body = chat(max_tokens=5, max_completion_tokens=2)
+    assert client.post("/v1/chat/completions", json=body).json()["usage"]["completion_tokens"] == 2
 
 
 def test_broken_json_is_a_client_error(client):
@@ -218,6 +268,63 @@ def test_a_client_that_leaves_the_queue_frees_its_place(serve):
             assert running.status == "running"
 
 
+@pytest.mark.parametrize(
+    "path, body",
+    [
+        ("/v1/generate", {"prompt": "gone"}),
+        ("/v1/chat/completions", chat("gone")),
+        ("/v1/tokenize", {"text": "gone"}),
+    ],
+)
+def test_a_client_that_leaves_before_its_text_is_tokenized_costs_nothing(serve, path, body):
+    with serve() as client:
+        tokenizer = client.worker.engine.tokenizer
+        encode, seen = tokenizer.encode, []
+        started, may_finish = threading.Event(), threading.Event()
+
+        def slow_encode(text):
+            seen.append(text)
+            if text == "slow":
+                started.set()
+                may_finish.wait(10)
+            return encode(text)
+
+        tokenizer.encode = slow_encode
+        first = threading.Thread(
+            target=lambda: httpx.post(f"{client.base_url}/v1/tokenize", json={"text": "slow"})
+        )
+        first.start()
+        assert started.wait(5)
+        with pytest.raises(httpx.ReadTimeout):
+            client.post(path, json=body, timeout=0.2)
+        # Another request makes sure that the server had time to notice.
+        assert client.get("/health").status_code == 200
+        may_finish.set()
+        first.join(10)
+        assert client.post("/v1/tokenize", json={"text": "next"}).json()["count"] == 4
+        assert seen == ["slow", "next"]
+        assert is_idle(client)
+
+
+@pytest.mark.parametrize("phase", ["http.response.start", "http.response.body"])
+def test_a_client_that_accepts_nothing_is_given_up(phase):
+    closed = []
+
+    async def events():
+        yield {"text": "a"}
+
+    async def send(message):
+        if message["type"] == phase:
+            await asyncio.Event().wait()
+
+    async def run():
+        stream = EventStream(events(), lambda: closed.append(1), send_timeout_s=0.02, headers={})
+        await asyncio.wait_for(stream({}, asyncio.Event().wait, send), 5)
+
+    asyncio.run(run())
+    assert closed == [1]
+
+
 def test_requests_can_be_looked_up_and_cancelled(serve):
     with serve(step_s=0.02) as client:
         body = {**HELLO, "max_new_tokens": 100, "stream": True}
@@ -268,7 +375,7 @@ def test_history_keeps_numbers_but_not_prompts_tokens_or_text(serve, monkeypatch
             return generation
 
         monkeypatch.setattr(engine, "start", remember)
-        done = client.post("/v1/generate", json=HELLO).json()
+        done = client.post("/v1/generate", json={**HELLO, "stop": ["my secret"]}).json()
         streamed = client.post("/v1/generate", json={**HELLO, "stream": True})
         long = {**HELLO, "max_new_tokens": 100, "stream": True}
         with client.stream("POST", "/v1/generate", json=long) as response:
@@ -289,7 +396,7 @@ def test_history_keeps_numbers_but_not_prompts_tokens_or_text(serve, monkeypatch
         assert shown[0]["usage"] == done["usage"]
         assert all(s["usage"]["prompt_tokens"] == 5 for s in shown)
         for job in map(client.worker.find, ids):
-            assert (job.prompt_ids, job._unread) == ([], "")
+            assert (job.prompt_ids, job.params, job._unread) == ([], None, "")
             assert job.error is None or job.error.__traceback__ is None
         # Cancelling a finished request still changes nothing.
         assert client.delete(f"/v1/requests/{ids[0]}").json()["status"] == "length"
@@ -368,6 +475,106 @@ def test_a_bug_in_the_loop_ends_the_requests_but_not_the_server(serve, monkeypat
         assert is_idle(client)
 
 
+def test_a_bug_in_the_loop_spares_requests_that_have_not_started(serve, monkeypatch):
+    with serve() as client:
+        worker, batcher = client.worker, client.worker.engine.batcher
+        params = worker.engine.config.generation
+        step, stepping, may_fail = batcher.step, threading.Event(), threading.Event()
+
+        def broken_step():
+            monkeypatch.setattr(batcher, "step", step)
+            stepping.set()
+            may_fail.wait(10)
+            raise RuntimeError("bug")
+
+        monkeypatch.setattr(batcher, "step", broken_step)
+
+        async def run():
+            running = worker.submit([1, 2, 3], params)
+            await asyncio.to_thread(stepping.wait, 5)
+            arrived_later = worker.submit([4, 5, 6], params)
+            may_fail.set()
+            for job in (running, arrived_later):
+                while not (await asyncio.wait_for(job.read(), 5))[1]:
+                    pass
+            return running.status, arrived_later.status
+
+        assert asyncio.run(run()) == ("error", "length")
+        assert is_idle(client)
+
+
+def test_text_that_cannot_be_decoded_fails_only_its_own_request(serve):
+    with serve(step_s=0.02) as client:
+        worker = client.worker
+        make = worker.engine.tokenizer.detokenizer
+
+        class Broken:
+            def add(self, token_id):
+                raise ValueError("cannot decode")
+
+            finish = add
+
+        params = worker.engine.config.generation
+
+        async def run():
+            neighbour = worker.submit([1, 2, 3], params)
+            while neighbour.status == "waiting":
+                await asyncio.sleep(0.005)
+            worker.engine.tokenizer.detokenizer = Broken
+            unlucky = worker.submit([4, 5, 6], params)
+            assert (await asyncio.wait_for(unlucky.read(), 5))[1]
+            worker.engine.tokenizer.detokenizer = make
+            while not (await asyncio.wait_for(neighbour.read(), 5))[1]:
+                pass
+            return unlucky.status, neighbour.status
+
+        assert asyncio.run(run()) == ("error", "length")
+        assert is_idle(client)
+
+
+def test_a_request_that_cannot_be_set_up_leaves_no_work_behind(serve, monkeypatch):
+    with serve(step_s=0.02) as client:
+        engine = client.worker.engine
+        with monkeypatch.context() as broken:
+            broken.setattr(engine.tokenizer, "detokenizer", lambda: 1 / 0)
+            assert error(client.post("/v1/generate", json=HELLO))[0] == 500
+            assert is_idle(client)
+        assert "kvern_generated_tokens_total 0.0" in client.get("/metrics").text
+        assert client.post("/v1/generate", json=HELLO).status_code == 200
+
+
+def test_a_server_that_is_stopping_says_so(serve):
+    with serve(step_s=0.2) as client:
+        long = {**HELLO, "max_new_tokens": 100, "stream": True}
+        with client.stream("POST", "/v1/generate", json=long) as response:
+            response_text = response.iter_text()  # Dropping it would close the connection.
+            next(response_text)
+            client.worker.stop(timeout=0)
+            assert client.get("/ready").json() == {"status": "stopping"}
+            assert client.get("/ready").status_code == 503
+            assert "kvern_ready 0.0" in client.get("/metrics").text
+            assert error(client.post("/v1/generate", json=HELLO)) == (
+                503,
+                "the server is not ready: stopping",
+            )
+            "".join(response_text)
+        wait_for(lambda: client.worker.state == "stopped")
+
+
+def test_stopping_while_the_model_loads(serve):
+    may_load = threading.Event()
+
+    def load():
+        may_load.wait(10)
+        return SimpleNamespace(batcher=None)  # Never used.
+
+    with serve(load=load) as client:
+        client.worker.stop(timeout=0)
+        assert client.get("/ready").json() == {"status": "stopping"}
+        may_load.set()
+        wait_for(lambda: client.worker.state == "stopped")
+
+
 def test_not_ready_while_the_model_loads(serve):
     may_load = threading.Event()
 
@@ -402,6 +609,16 @@ def test_stopping_the_server_ends_running_requests(serve):
         assert is_idle(client)
 
 
+def test_a_configured_length_limit_applies_to_prompt_and_output_together(serve):
+    with serve(max_sequence_length=12) as client:
+        body = {**HELLO, "max_new_tokens": 8}
+        status, message = error(client.post("/v1/generate", json=body))
+        assert (status, "context length is 12" in message) == (400, True), message
+        assert client.post("/v1/generate", json={**HELLO, "max_new_tokens": 7}).status_code == 200
+        # The configured default of 8 does not fit after 5 tokens, so it gives way.
+        assert client.post("/v1/generate", json=HELLO).json()["usage"]["total_tokens"] == 12
+
+
 def test_stats_show_the_work_in_progress(serve):
     with serve(step_s=0.02) as client:
         body = {**HELLO, "max_new_tokens": 60, "stream": True}
@@ -421,3 +638,84 @@ def test_the_api_description_can_be_built():
         "/v1/tokenize",
         "/v1/requests/{request_id}",
     } <= set(paths)
+
+
+# --- Time limits, stalls, priorities ---
+
+
+def test_requests_that_take_too_long_are_ended_with_a_reason(serve):
+    with serve(step_s=0.1, max_active_requests=1, max_queue_seconds=0.5) as client:
+
+        async def both():
+            async with httpx.AsyncClient(base_url=client.base_url, timeout=20) as many:
+                first = asyncio.create_task(
+                    many.post("/v1/generate", json={"prompt": "a", "max_new_tokens": 20})
+                )
+                await asyncio.sleep(0.2)
+                body = {"prompt": "b", "stream": True}
+                return await asyncio.gather(
+                    first,
+                    many.post("/v1/generate", json={"prompt": "b"}),
+                    many.post("/v1/generate", json=body),
+                )
+
+        first, waiting, streamed = asyncio.run(both())
+        assert first.json()["usage"]["completion_tokens"] == 20
+        assert waiting.status_code == 503
+        assert waiting.json()["error"]["type"] == "overloaded_error"
+        assert "waited longer than 0.5 s" in waiting.json()["error"]["message"]
+        assert '"code": 503' in streamed.text and streamed.text.endswith("data: [DONE]\n\n")
+        text = client.get("/metrics").text
+        assert 'kvern_requests_timed_out_total{limit="queue"} 2.0' in text
+        assert 'kvern_requests_timed_out_total{limit="total"} 0.0' in text
+        assert client.worker.stats()["kv_cache"]["used_blocks"] == 0
+
+
+def test_the_total_time_limit_ends_a_running_request(serve):
+    with serve(step_s=0.1, max_request_seconds=0.4) as client:
+        response = client.post("/v1/generate", json={"prompt": "a", "max_new_tokens": 50})
+        assert (response.status_code, response.json()["error"]["type"]) == (504, "timeout_error")
+        assert client.post("/v1/generate", json={"prompt": "a", "max_new_tokens": 1}).is_success
+
+
+def test_health_notices_an_engine_that_hangs(serve):
+    with serve(step_s=1.0, server={"stall_timeout_s": 0.3}) as client:
+        assert client.get("/health").status_code == 200
+        job = client.post  # The request runs in another thread, while this one looks at /health.
+        thread = threading.Thread(
+            target=job,
+            args=("/v1/generate",),
+            kwargs={"json": {"prompt": "a", "max_new_tokens": 1}},
+        )
+        thread.start()
+        wait_for(lambda: client.get("/health").status_code == 503)
+        assert client.get("/health").json() == {"status": "stalled"}
+        thread.join()
+        assert client.get("/health").status_code == 200
+
+
+def test_priority_needs_the_policy_that_uses_it(serve):
+    body = {"prompt": "a", "priority": -1, "max_new_tokens": 1}
+    with serve() as client:
+        response = client.post("/v1/generate", json=body)
+        assert response.status_code == 400
+        assert "policy priority" in response.json()["error"]["message"]
+    with serve(policy="priority") as client:
+        assert client.post("/v1/generate", json=body).is_success
+        assert client.post("/v1/generate", json=body | {"priority": 101}).status_code == 400
+
+
+def test_stats_and_metrics_describe_the_cache(serve):
+    prompt = {"prompt": "the same beginning, again", "chat_template": False}
+    with serve(step_s=0.05, reservation="incremental") as client:
+        client.post("/v1/generate", json=prompt | {"max_new_tokens": 1})
+        cache = client.get("/stats").json()["kv_cache"]
+        assert cache["reusable_blocks"] == 6  # 25 tokens, in blocks of four.
+        assert cache["shared_blocks"] == cache["fragmented_bytes"] == 0
+        with client.stream("POST", "/v1/generate", json=prompt | {"stream": True}):
+            with client.stream("POST", "/v1/generate", json=prompt | {"stream": True}):
+                wait_for(lambda: client.worker.stats()["kv_cache"]["shared_blocks"] == 6)
+                text = client.get("/metrics").text
+        assert "kvern_kv_cache_shared_blocks 6.0" in text
+        for name in ("kv_cache_evicted_blocks_total", "preemptions_total", "step_running_seconds"):
+            assert f"kvern_{name} " in text
