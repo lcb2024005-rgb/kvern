@@ -7,6 +7,7 @@ import json
 from dataclasses import replace
 from importlib import import_module
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -47,7 +48,8 @@ def test_policies_are_compared_on_the_same_work(run):
 
 
 def test_the_profile_separates_prefill_from_decode(run, capsys):
-    report = run("profile_engine", "--prompt-tokens", "20", "--new-tokens", "4", "--requests", "2")
+    options = "--prompt-tokens 20 --new-tokens 4 --requests 2 --repeats 1"
+    report = run("profile_engine", *options.split())
     prefill, decode = report["stages"]
     assert (prefill["stage"], prefill["model_calls"]) == ("prefill", 1)
     assert (decode["stage"], decode["model_calls"]) == ("decode", 3)
@@ -57,6 +59,36 @@ def test_the_profile_separates_prefill_from_decode(run, capsys):
         assert any("scaled_dot_product" in name for name in names), names
         assert sum(op["share"] for op in stage["operations"]) <= 1.001
     assert "| prefill |" in capsys.readouterr().out
+
+
+def test_gpu_kernels_are_not_counted_twice(monkeypatch):
+    """The profiler lists a kernel under the operation that started it and as its own event."""
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "benchmarks"))
+    script = import_module("profile_engine")
+
+    def event(key, device, count, on_gpu, on_cpu=0):
+        return SimpleNamespace(
+            key=key,
+            device_type=getattr(script.DeviceType, device),
+            is_user_annotation=False,
+            count=count,
+            self_device_time_total=on_gpu,
+            self_cpu_time_total=on_cpu,
+        )
+
+    events = [
+        event("aten::mm", "CPU", 2, 300, on_cpu=40),
+        event("aten::mul", "CPU", 5, 100, on_cpu=60),
+        event("gemm_kernel", "CUDA", 2, 300),
+        event("mul_kernel", "CUDA", 5, 100),
+    ]
+    found = script.break_down(events, cuda=True, top=5)
+    assert {op["name"]: op["share"] for op in found["operations"]} == {
+        "aten::mm": 0.75,
+        "aten::mul": 0.25,
+    }
+    assert found["cpu_operations"][0] == {"name": "aten::mul", "share": 0.6, "count": 5}
+    assert (found["kernels"], found["kernel_seconds"]) == (7, 400 / 1e6)
 
 
 def test_generated_lengths_each_use_a_new_cache(run):
@@ -153,13 +185,16 @@ def test_the_gpu_check_runs_through(tiny_model, byte_tokenizer, monkeypatch, tmp
     (tmp_path / "tiny.yaml").write_text(json.dumps(config))
     monkeypatch.setattr(script, "oversized_cache", lambda *args: "RuntimeError: too large")
     output = tmp_path / "gpu" / "check.json"
-    options = "--device cpu --dtypes float32 bfloat16 --rows 1 2 --contexts 32 --repeats 2"
+    options = "--device cpu --dtypes float32 bfloat16 --rows 1 2 --contexts 32 --repeats 2 "
+    options += "--prompt-tokens 48"
     files = ["--config", str(tmp_path / "tiny.yaml"), "--output", str(output)]
     monkeypatch.setattr("sys.argv", ["gpu_check", *options.split(), "--new-tokens", "4", *files])
     script.main()
     full, half = json.loads(output.read_text())["formats"]
     # The same format on the same device must give the same scores.
-    assert full["max_logit_difference"] == 0 and full["agreeing_tokens"] == [4, 4, 4]
+    assert full["max_logit_difference"] == 0 and full["agreeing_tokens"] == [4] * 6
+    assert full["huggingface"]["max_logit_difference"] < 1e-4
+    assert full["huggingface"]["agreeing_tokens"] == full["agreeing_tokens_together"] == [4] * 6
     assert half["dtype"] == "torch.bfloat16" and half["finite"]
     assert half["max_logit_difference"] > 0
     assert half["memory"]["weight_bytes"] * 2 == full["memory"]["weight_bytes"]

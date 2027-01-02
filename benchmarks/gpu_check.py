@@ -4,7 +4,9 @@
 
 Writes results/gpu/check.json with, for each number format:
 
-correctness  Largest difference to the CPU's FP32 scores, and how many greedy tokens agree.
+correctness  Largest difference in scores, and how many greedy tokens agree before the first
+             difference: with Hugging Face on the same device and in the same format, with FP32
+             on the CPU, and for requests that run together instead of alone.
 sampling     Speed of whole steps when tokens are chosen on the GPU and on the CPU.
 decode       Time per step for several batch and context sizes, and the share of the KV cache.
 memory       Weights, KV cache and the peak, and what happens when the cache cannot fit.
@@ -24,13 +26,18 @@ import torch
 from benchmark_precision import weight_bytes
 from benchmark_step import measure_steps
 from common import finish_work, greedy, make_batcher, make_prompts
+from compare_huggingface import run_huggingface
 from environment import describe
+from load_test import QUESTIONS
 from statistics_tools import ratio, show, summarize
+from transformers import AutoModelForCausalLM
 
 from kvern import EngineConfig, InferenceEngine, SamplingParams
 from kvern.generation.generator import StaticGenerator
+from kvern.models.loader import model_folder
 
 RANDOM = SamplingParams(temperature=0.7, top_k=50, top_p=0.9, seed=0, max_new_tokens=32)
+POSITIONS = 64  # Scores are compared at the last so many tokens of each prompt.
 
 
 def peak(device) -> int | None:
@@ -48,11 +55,44 @@ def release() -> None:
         torch.cuda.empty_cache()
 
 
-def answers(engine, prompts, new_tokens) -> tuple[torch.Tensor, list[list[int]]]:
-    executor = engine.batcher.executor
-    logits = torch.cat([executor.run([p]).float().cpu() for p in prompts])
-    generator = StaticGenerator(executor)
-    return logits, [generator.generate(p, greedy(new_tokens)).token_ids for p in prompts]
+def scores(model, prompts) -> list[torch.Tensor]:
+    """The scores after each of the last tokens of each prompt, without a KV cache."""
+    found = []
+    for prompt in prompts:
+        with torch.inference_mode():
+            out = model(torch.tensor([prompt], device=model.device))
+        logits = out if isinstance(out, torch.Tensor) else out.logits
+        found.append(logits[0, -POSITIONS:].float().cpu())
+    return found
+
+
+def answers(engine, prompts, new_tokens) -> tuple[list[torch.Tensor], list[list[int]]]:
+    """Scores, and greedy tokens of each prompt alone, with a KV cache."""
+    generator = StaticGenerator(engine.batcher.executor)
+    tokens = [generator.generate(p, greedy(new_tokens)).token_ids for p in prompts]
+    return scores(engine.model, prompts), tokens
+
+
+def answers_together(engine, prompts, new_tokens) -> list[list[int]]:
+    batcher = make_batcher(engine, len(prompts))
+    requests = [batcher.submit(p, greedy(new_tokens)) for p in prompts]
+    batcher.run()
+    return [r.result().token_ids for r in requests]
+
+
+def huggingface_answers(config, device, dtype, prompts, new_tokens):
+    """The same as `answers`, from Hugging Face. Its model is gone when this returns."""
+    model = AutoModelForCausalLM.from_pretrained(
+        model_folder(config.model), dtype=getattr(torch, dtype)
+    )
+    model = model.to(device).eval()
+    model.generation_config.eos_token_id = None  # Output lengths are fixed.
+    tokens = [run_huggingface(model, [p], [new_tokens])[1][0] for p in prompts]
+    return scores(model, prompts), tokens
+
+
+def difference(logits, reference) -> float:
+    return max((a - b).abs().max().item() for a, b in zip(logits, reference, strict=True))
 
 
 def agreement(tokens, reference) -> list[int]:
@@ -84,18 +124,31 @@ def compare_sampling(engine, prompts, params, repeats) -> dict:
     }
 
 
-def check_format(engine, args, prompts, reference) -> dict:
+def check_format(engine, args, prompts, reference, huggingface) -> dict:
     device = engine.model.device
     logits, tokens = answers(engine, prompts, args.new_tokens)
+    together = answers_together(engine, prompts, args.new_tokens)
     row = {
         **describe(engine),
-        "finite": bool(torch.isfinite(logits).all()),
-        "max_logit_difference": (logits - reference[0]).abs().max().item(),
+        "finite": all(bool(x.isfinite().all()) for x in logits),
+        "max_logit_difference": difference(logits, reference[0]),
         "agreeing_tokens": agreement(tokens, reference[1]),
+        "agreeing_tokens_together": agreement(together, tokens),
+        "huggingface": {
+            "max_logit_difference": difference(logits, huggingface[0]),
+            "agreeing_tokens": agreement(tokens, huggingface[1]),
+            # How far Hugging Face itself is from FP32. This much is due to the format.
+            "own_difference_to_fp32": difference(huggingface[0], reference[0]),
+            "own_agreement_with_fp32": agreement(huggingface[1], reference[1]),
+        },
         "of_tokens": args.new_tokens,
+        "prompt_lengths": [len(p) for p in prompts],
     }
-    print(f"  finite: {row['finite']}, largest difference: {row['max_logit_difference']:.4f}")
-    print(f"  greedy tokens agreeing with FP32 on the CPU: {row['agreeing_tokens']}")
+    other = row["huggingface"]
+    print(f"  finite: {row['finite']}. Largest differences and agreeing greedy tokens:")
+    print(f"  Hugging Face: {other['max_logit_difference']:.4f} {other['agreeing_tokens']}")
+    print(f"  FP32 on the CPU: {row['max_logit_difference']:.4f} {row['agreeing_tokens']}")
+    print(f"  together instead of alone: {row['agreeing_tokens_together']}")
     row["sampling"] = []
     for rows in args.rows:
         for params in (greedy(32), RANDOM):
@@ -152,6 +205,7 @@ def main():
     options.add_argument("--rows", type=int, nargs="+", default=[1, 4, 8])
     options.add_argument("--contexts", type=int, nargs="+", default=[128, 1024])
     options.add_argument("--new-tokens", type=int, default=32)
+    options.add_argument("--prompt-tokens", type=int, nargs="+", default=[48, 600])
     options.add_argument("--repeats", type=int, default=7)
     options.add_argument("--output", type=Path, default=Path("results/gpu/check.json"))
     args = options.parse_args()
@@ -160,17 +214,20 @@ def main():
     base = EngineConfig.from_yaml(args.config)
     print("Reference: FP32 on the CPU")
     engine = load(base, "cpu", "float32")
-    prompts = make_prompts(engine, 3, 48)
+    prompts = [engine.encode(question) for question in QUESTIONS]
+    prompts += [make_prompts(engine, 1, length)[0] for length in args.prompt_tokens]
     reference = answers(engine, prompts, args.new_tokens)
     del engine
     release()
     formats = []
     for dtype in args.dtypes:
         print(f"{dtype} on {args.device}", flush=True)
+        huggingface = huggingface_answers(base, args.device, dtype, prompts, args.new_tokens)
+        release()
         if args.device == "cuda":
             torch.cuda.reset_peak_memory_stats()
         engine = load(base, args.device, dtype)
-        formats.append(check_format(engine, args, prompts, reference))
+        formats.append(check_format(engine, args, prompts, reference, huggingface))
         del engine
         release()
     refusal = oversized_cache(base, args.device, args.dtypes[0])

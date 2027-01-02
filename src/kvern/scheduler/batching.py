@@ -6,15 +6,13 @@ from contextlib import contextmanager
 from kvern.cache.kv_cache import KVCache
 from kvern.config import SamplingParams, SchedulerConfig
 from kvern.exceptions import InvalidRequestError, NumericalError
-from kvern.generation.device_sampler import choose_tokens
+from kvern.generation.device_sampler import chooser
 from kvern.generation.stopping import FinishReason
 from kvern.models.executor import ModelExecutor
 from kvern.scheduler.request import Request
 from kvern.scheduler.scheduler import Scheduler
 
 logger = logging.getLogger(__name__)
-
-GREEDY = SamplingParams(temperature=0)
 
 
 class ContinuousBatcher:
@@ -161,16 +159,9 @@ class ContinuousBatcher:
                     request.accept(logits[i : i + 1], self.eos_token_ids)
 
     def _run_on_device(self, requests, token_ids, ready) -> None:
-        # Rows that have more prompt to read get a greedy choice, which nobody uses.
-        params = [r.params if go else GREEDY for r, go in zip(requests, ready, strict=True)]
-        histories = [r.prompt_ids + r.token_ids for r in requests]
-        draws = [r.sampler.draw() if go else 0.0 for r, go in zip(requests, ready, strict=True)]
-        chosen = self.executor.run_and_choose(
-            token_ids,
-            self.cache,
-            [r.sequence for r in requests],
-            lambda logits: choose_tokens(logits, params, histories, draws),
-        )
+        sequences = [r.sequence for r in requests]
+        choose = chooser(requests, ready)
+        chosen = self.executor.run_and_choose(token_ids, self.cache, sequences, choose)
         for request, token_id, go in zip(requests, chosen, ready, strict=True):
             with _failing([request]):
                 _check(token_id is not None)

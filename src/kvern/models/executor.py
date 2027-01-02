@@ -43,8 +43,8 @@ class ModelExecutor:
     def run_and_choose(
         self,
         token_ids: list[list[int]],
-        cache: KVCache,
-        sequences: list[Sequence],
+        cache: KVCache | None,
+        sequences: list[Sequence] | None,
         choose: Callable[[torch.Tensor], torch.Tensor],
     ) -> list[int | None]:
         """Like `run`, but pick the next tokens on the model's own device.

@@ -7,11 +7,27 @@ Both give the same greedy choices and the same probabilities. They use random nu
 ways, so with the same seed they draw different tokens.
 """
 
+from collections.abc import Callable
+
 import torch
 
 from kvern.config import SamplingParams
 from kvern.generation.logits import NEG_INF, apply_repetition_penalty
 from kvern.generation.sampler import MIN_TEMPERATURE
+
+GREEDY = SamplingParams(temperature=0)
+
+
+def chooser(requests: list, ready: list[bool]) -> Callable[[torch.Tensor], torch.Tensor]:
+    """Return what `ModelExecutor.run_and_choose` needs to pick the next token of each request.
+
+    Rows that are not ready, such as those with more prompt to read, get a greedy choice that
+    nobody uses. They draw no random number, so their later choices stay the same.
+    """
+    params = [r.params if go else GREEDY for r, go in zip(requests, ready, strict=True)]
+    histories = [r.prompt_ids + r.token_ids for r in requests]
+    draws = [r.sampler.draw() if go else 0.0 for r, go in zip(requests, ready, strict=True)]
+    return lambda logits: choose_tokens(logits, params, histories, draws)
 
 
 def choose_tokens(

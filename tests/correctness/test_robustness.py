@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from kvern.cache.kv_cache import KVCache
 from kvern.config import SamplingParams, SchedulerConfig
-from kvern.exceptions import InvalidRequestError
+from kvern.exceptions import InvalidRequestError, NumericalError
 from kvern.generation.generator import StaticGenerator
 from kvern.models.executor import ModelExecutor
 from kvern.models.qwen import QwenModel
@@ -211,6 +211,13 @@ def test_a_damaged_request_does_not_poison_the_batch_or_later_requests(poisoned,
     for n, request in enumerate(later):
         expected = reference.generate([n, 9], GREEDY, use_cache=False).token_ids
         assert request.token_ids == expected
+
+
+@pytest.mark.parametrize("sampling", ["host", "device"])
+def test_the_static_baseline_refuses_damaged_numbers(poisoned, sampling):
+    generator = StaticGenerator(ModelExecutor(poisoned), sampling=sampling)
+    with pytest.raises(NumericalError):
+        generator.generate([5, 77, 6], GREEDY)
 
 
 def test_results_are_refused_early_and_are_copies(make_batcher):

@@ -60,6 +60,18 @@ def test_static_batch_matches_each_prompt_alone(generator, use_cache):
     assert [len(r.token_ids) for r in batched] == [3, 15, 1, 8]
 
 
+@pytest.mark.parametrize("use_cache", [True, False])
+def test_choosing_on_the_device_gives_the_same_greedy_tokens(tiny_qwen, generator, use_cache):
+    """On a GPU the static baseline chooses tokens where continuous batching does."""
+    device = StaticGenerator(ModelExecutor(tiny_qwen), sampling="device")
+    assert device.samples_on_device and not generator.samples_on_device
+    params = [greedy(n) for n in (3, 15, 1, 8)]
+    params[1] = params[1].model_copy(update={"repetition_penalty": 1.3})
+    expected = generator.generate_batch(PROMPTS, params, use_cache)
+    chosen = device.generate_batch(PROMPTS, params, use_cache)
+    assert [r.token_ids for r in chosen] == [r.token_ids for r in expected]
+
+
 def test_static_batch_may_grow_past_the_context_length(generator):
     # Row 0 is still computed after it has finished, beyond the last position there is.
     prompts, params = [list(range(100)), [7, 8]], [greedy(5), greedy(120)]

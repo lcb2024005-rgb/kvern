@@ -1,4 +1,4 @@
-"""Checks against real Qwen weights. Run with: pytest -m real_model"""
+"""Checks against real Qwen weights, on the GPU if there is one. Run with: pytest -m real_model"""
 
 import gc
 
@@ -7,13 +7,17 @@ import torch
 from helpers import drain, greedy
 from transformers import AutoModelForCausalLM
 
-from kvern.config import EngineConfig
+from kvern.config import EngineConfig, ModelConfig
 from kvern.engine import InferenceEngine
 from kvern.generation.generator import StaticGenerator
 from kvern.models.loader import load_tokenizer, model_folder
+from kvern.runtime.device import resolve_device
 from kvern.tokenizer.tokenizer import Tokenizer
 
 pytestmark = pytest.mark.real_model
+
+# FP32 everywhere. In half precision two correct programs may differ in a close decision.
+CONFIG = EngineConfig(model=ModelConfig(dtype="float32"))
 
 PROMPTS = [
     "What is the capital of France?",
@@ -28,16 +32,18 @@ def reference():
 
     Its model is gone before Kvern loads its own, so that 4 GB of free memory are enough.
     """
-    config = EngineConfig().model
+    config = CONFIG.model
+    device = resolve_device(config.device)
     tokenizer = Tokenizer(load_tokenizer(config))
-    model = AutoModelForCausalLM.from_pretrained(model_folder(config), dtype=torch.float32).eval()
+    model = AutoModelForCausalLM.from_pretrained(model_folder(config), dtype=torch.float32)
+    model = model.to(device).eval()
     results = []
     for prompt in PROMPTS:
         ids = tokenizer.encode_chat([{"role": "user", "content": prompt}])
         with torch.inference_mode():
             output = model.generate(
-                torch.tensor([ids]),
-                attention_mask=torch.ones(1, len(ids), dtype=torch.long),
+                torch.tensor([ids], device=device),
+                attention_mask=torch.ones(1, len(ids), dtype=torch.long, device=device),
                 max_new_tokens=32,
                 do_sample=False,
                 # Qwen ships sampling defaults, including a repetition penalty. Turn them off.
@@ -49,12 +55,13 @@ def reference():
             results.append((ids, output, model(output).logits))
     del model
     gc.collect()
+    torch.cuda.empty_cache()
     return results
 
 
 @pytest.fixture(scope="module")
 def engine(reference):
-    return InferenceEngine.from_config(EngineConfig())
+    return InferenceEngine.from_config(CONFIG)
 
 
 def test_logits_and_greedy_output_match_hugging_face(engine, reference):

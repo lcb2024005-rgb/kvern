@@ -95,15 +95,11 @@ def _revision(name: str, config) -> str | None:
         return None
 
 
-def describe(engine) -> dict:
-    config = engine.config
+def describe_machine() -> dict:
+    """What can be said without a model: the code, the libraries and the computer."""
     return {
         **_commit(),
         "measured_at": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
-        "model": config.model.name,
-        "model_revision": _revision(config.model.name, config.model),
-        "device": str(engine.model.device),
-        "dtype": str(engine.model.dtype),
         "python": platform.python_version(),
         "torch": torch.__version__,
         "transformers": transformers.__version__,
@@ -112,6 +108,18 @@ def describe(engine) -> dict:
         "logical_cores": os.cpu_count(),
         "threads": torch.get_num_threads(),
         "background_load_now": background_load(),
+        "gpu": _gpu(torch.device("cuda" if torch.cuda.is_available() else "cpu")),
+    }
+
+
+def describe(engine) -> dict:
+    config = engine.config
+    return {
+        **describe_machine(),
+        "model": config.model.name,
+        "model_revision": _revision(config.model.name, config.model),
+        "device": str(engine.model.device),
+        "dtype": str(engine.model.dtype),
         "gpu": _gpu(engine.model.device),
         "kv_cache_config": config.cache.model_dump(),
         "scheduler_config": config.scheduler.model_dump(),

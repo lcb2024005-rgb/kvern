@@ -89,7 +89,7 @@ async def ask(
         "stream_options": {"include_usage": True},
     }
     started = time.perf_counter() if due is None else due
-    usage, finished, done, arrivals = None, False, False, []
+    usage, finished, done, arrivals, text = None, False, False, [], ""
     async with client.stream("POST", "/v1/chat/completions", json=body) as response:
         if response.status_code != 200:
             return {"status": response.status_code}
@@ -104,8 +104,9 @@ async def ask(
             usage = event.get("usage") or usage
             for choice in event["choices"]:
                 finished = finished or bool(choice.get("finish_reason"))
-                if choice["delta"].get("content"):
+                if piece := choice["delta"].get("content"):
                     arrivals.append(time.perf_counter())
+                    text += piece
                     if len(arrivals) == leave_after:
                         return {"status": "cancelled"}
     ended = time.perf_counter()
@@ -122,6 +123,7 @@ async def ask(
         "tpot_s": (arrivals[-1] - arrivals[0]) / (tokens - 1) if pieces > 1 < tokens else None,
         "gaps_s": [b - a for a, b in zip(arrivals, arrivals[1:], strict=False)],
         "e2e_s": ended - started,
+        "text": text,
     }
 
 
